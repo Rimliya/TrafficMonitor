@@ -122,6 +122,8 @@ BEGIN_MESSAGE_MAP(CTrafficMonitorDlg, CDialog)
     ON_MESSAGE(WM_TASKBAR_WND_CLOSED, &CTrafficMonitorDlg::OnTaskbarWndClosed)
     ON_MESSAGE(WM_MONITOR_INFO_UPDATED, &CTrafficMonitorDlg::OnMonitorInfoUpdated)
     ON_MESSAGE(WM_DISPLAYCHANGE, &CTrafficMonitorDlg::OnDisplaychange)
+    ON_WM_SETTINGCHANGE()
+    ON_WM_FONTCHANGE()
     ON_WM_EXITSIZEMOVE()
     ON_COMMAND(ID_PLUGIN_MANAGE, &CTrafficMonitorDlg::OnPluginManage)
     ON_MESSAGE(WM_REOPEN_TASKBAR_WND, &CTrafficMonitorDlg::OnReopenTaksbarWnd)
@@ -2815,8 +2817,22 @@ catch (CMemoryException* ex) { ex->Delete(); return 0; }
 catch (const std::bad_alloc&) { return 0; }
 
 
+void CTrafficMonitorDlg::OnSettingChange(UINT flags, LPCTSTR section)
+{
+    // System font smoothing can change with no change to LOGFONT or text.
+    if (IsTaskbarWndValid()) m_tBarDlg->ResetTextFrame();
+    CDialog::OnSettingChange(flags, section);
+}
+
+void CTrafficMonitorDlg::OnFontChange()
+{
+    if (IsTaskbarWndValid()) m_tBarDlg->ResetTextFrame();
+    CDialog::OnFontChange();
+}
+
 LRESULT CTrafficMonitorDlg::OnDisplaychange(WPARAM wParam, LPARAM lParam)
 {
+    if (IsTaskbarWndValid()) m_tBarDlg->ResetTextFrame();
     GetScreenSize();
     CheckWindowPos(true);
     return 0;

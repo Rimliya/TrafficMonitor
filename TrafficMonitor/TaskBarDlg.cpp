@@ -12,6 +12,7 @@
 #include "DrawCommonFactory.h"
 #include "WindowsWebExperienceDetector.h"
 #include "TaskbarHelper.h"
+#include "HardwareItems.h"
 
 #ifdef DEBUG
 // DX调试信息捕获
@@ -22,6 +23,89 @@
 // CTaskBarDlg 对话框
 
 IMPLEMENT_DYNAMIC(CTaskBarDlg, CDialogEx)
+
+// Record the exact text commands on *every* paint. Reuse one bitmap only
+// when they are unchanged. Keep the DC local: its font and MFC wrappers
+// must not survive a paint, especially across a display or DPI change.
+class CTaskBarDlg::TextFrame final : public CDrawCommon
+{
+    struct Run
+    {
+        CRect rect;
+        CString text;
+        COLORREF color;
+        Alignment align;
+        bool operator==(const Run&) const = default;
+    };
+    std::vector<Run> current, previous;
+    CBitmap bitmap;
+    CSize size{0, 0};
+    COLORREF background{CLR_INVALID};
+    bool valid{};
+
+    void DrawWindowText(CRect rect, LPCTSTR text, COLORREF color, Alignment align,
+                        bool opaque, bool multiline, BYTE alpha) override
+    {
+        ASSERT(!opaque && !multiline && alpha == 255);
+        current.push_back({rect, CString(text), color, align});
+    }
+
+public:
+    void Begin() { current.clear(); }
+
+    bool Present(CDC& target, CRect bounds, CFont& font, COLORREF color)
+    {
+        CDC dc;
+        if (!dc.CreateCompatibleDC(nullptr)) return false;
+        if (size != bounds.Size())
+        {
+            valid = false;
+            if (bitmap.GetSafeHandle()) bitmap.DeleteObject();
+            if (!bitmap.CreateCompatibleBitmap(&target, bounds.Width(), bounds.Height())) return false;
+            size = bounds.Size();
+        }
+        if (!dc.SelectObject(&bitmap)) return false;
+        if (!valid || color != background || current != previous)
+        {
+            valid = false;
+            CDrawCommon draw;
+            draw.Create(&dc, nullptr);
+            draw.FillRect(bounds, color);
+            draw.SetFont(&font);
+            draw.SetBackColor(color);
+            for (const auto& run : current)
+                draw.DrawWindowText(run.rect, run.text, run.color, run.align);
+            previous.swap(current);
+            background = color;
+            valid = true;
+        }
+        return target.BitBlt(0, 0, size.cx, size.cy, &dc, 0, 0, SRCCOPY) != FALSE;
+    }
+};
+
+bool CTaskBarDlg::CanReuseTextFrame() const
+{
+    const auto& data = theApp.m_taskbar_data;
+    if (data.show_status_bar || data.show_netspeed_figure ||
+        static_cast<int64_t>(m_rect.Width()) * m_rect.Height() > 1024 * 1024)
+        return false;
+    // Third-party items can draw, animate or call back into the window.
+    for (const auto& item : m_item_widths)
+    {
+        if (!item.IsPlugin()) continue;
+#ifndef WITHOUT_TEMPERATURE
+        if (theApp.m_plugins.GetPluginByItem(item.PluginItem()) == HardwareItems::Instance() &&
+            !item.PluginItem()->IsCustomDraw()) continue;
+#endif
+        return false;
+    }
+    return true;
+}
+
+void CTaskBarDlg::ResetTextFrame()
+{
+    m_text_frame.reset();
+}
 
 CTaskBarDlg::CTaskBarDlg(CWnd* pParent /*=NULL*/)
     : CDialogEx(IDD_TASK_BAR_DIALOG, pParent)
@@ -90,6 +174,16 @@ void CTaskBarDlg::ShowInfo(CDC* pDC)
     auto render_type = m_supported_render_enums.GetAutoFitEnum();
     CRect draw_rect{m_rect}; // 绘图的矩形区域
     draw_rect.MoveToXY(0, 0);
+
+    if (render_type == DrawCommonHelper::RenderType::DEFAULT && CanReuseTextFrame())
+    {
+        if (!m_text_frame) m_text_frame = std::make_unique<TextFrame>();
+        m_text_frame->Begin();
+        DrawItems(*m_text_frame);
+        if (m_text_frame->Present(*pDC, draw_rect, m_font, theApp.m_taskbar_data.back_color))
+            return;
+    }
+    ResetTextFrame();
 
 #ifdef DEBUG
     Microsoft::WRL::ComPtr<IDXGraphicsAnalysis> p_dxgi_analysis{};
@@ -182,7 +276,17 @@ void CTaskBarDlg::ShowInfo(CDC* pDC)
                   }
 #endif
               }}});
-    IDrawCommon& draw = *draw_common_interface;
+    DrawItems(*draw_common_interface);
+#ifdef DEBUG
+    if (p_dxgi_analysis)
+    {
+        p_dxgi_analysis->EndCapture();
+    }
+#endif
+}
+
+void CTaskBarDlg::DrawItems(IDrawCommon& draw)
+{
     // 绘制任务栏项目
     for (auto iter = m_item_widths.begin(); iter != m_item_widths.end(); ++iter)
     {
@@ -195,13 +299,6 @@ void CTaskBarDlg::ShowInfo(CDC* pDC)
                 DrawDisplayItem(draw, iter->ItemType(), item_rect, iter->item_width.label_width, iter->is_double_line);
         }
     }
-
-#ifdef DEBUG
-    if (p_dxgi_analysis)
-    {
-        p_dxgi_analysis->EndCapture();
-    }
-#endif
 }
 
 void CTaskBarDlg::DrawDisplayItem(IDrawCommon& drawer, DisplayItem type, CRect rect, int label_width, bool vertical)
@@ -726,6 +823,7 @@ CString CTaskBarDlg::GetMouseTipsInfo()
 
 void CTaskBarDlg::SetTextFont()
 {
+    ResetTextFrame();
     //如果m_font已经关联了一个字体资源对象，则释放它
     if (m_font.m_hObject)
     {
@@ -1326,8 +1424,9 @@ void CTaskBarDlg::OnPaint()
     {
         ShowInfo(&dc);
     }
-    catch (CMemoryException* ex) { ex->Delete(); }
-    catch (const std::bad_alloc&) {} // retry on next paint without changing the renderer
+    catch (CResourceException* ex) { ResetTextFrame(); ex->Delete(); }
+    catch (CMemoryException* ex) { ResetTextFrame(); ex->Delete(); }
+    catch (const std::bad_alloc&) { ResetTextFrame(); } // retry on next paint
     catch (CD3D10Exception1& ex)
     {
         if (ex.GetHResult() == E_OUTOFMEMORY) return;

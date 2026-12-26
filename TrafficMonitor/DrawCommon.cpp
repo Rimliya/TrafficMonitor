@@ -37,7 +37,8 @@ void CDrawCommon::DrawWindowText(CRect rect, LPCTSTR lpszString, COLORREF color,
     if (!draw_back_ground)
         m_pDC->SetBkMode(TRANSPARENT);
     m_pDC->SelectObject(m_pfont);
-    CSize text_size = m_pDC->GetTextExtent(lpszString);
+    // Only centered text changes alignment on overflow.
+    CSize text_size = align == Alignment::CENTER ? m_pDC->GetTextExtent(lpszString) : CSize(0, 0);
 
     auto format = DrawCommonHelper::ProccessTextFormat(rect, text_size, align, multi_line);
 

@@ -103,6 +103,8 @@ internal sealed class Sample
     internal bool Extra(int flag) => (extraGroups & flag) != 0;
 
     private readonly bool editing;
+    private NvidiaCoreReader coreReader;
+    private bool checkedCoreReader;
     internal Sample(bool editing = false)
     {
         this.editing = editing;
@@ -118,8 +120,14 @@ internal sealed class Sample
         int length = Capture(computer, failed);
         if (discreteFirst && GpuPlan.NeedsFullGroup(failures, gpuTempRank, gpuLoadRank))
         {
+            coreReader = null;
             channels.Clear(); // release references to the departing devices
             return false;
+        }
+        if (!editing && discreteFirst && !checkedCoreReader)
+        {
+            checkedCoreReader = true;
+            coreReader = NvidiaCoreReader.TryCreate(computer.Hardware, Requested);
         }
         if (editing)
         {
@@ -208,14 +216,17 @@ internal sealed class Sample
     {
         try
         {
-            device.Update();
+            NvidiaCoreReader reader = coreReader?.Device == device ? coreReader : null;
+            if (reader != null && !reader.TryRead())
+                coreReader = reader = null; // use full discovery from this frame onward
+            if (reader == null) device.Update();
             float total = 0, core = -1, load = -1, maxLoad = -1, clocks = 0;
             int temperatures = 0, clockCount = 0;
             // Sensors is a snapshot. Fetching it per index allocates an array each time.
-            foreach (ISensor sensor in device.Sensors)
+            foreach (ISensor sensor in reader?.Sensors ?? device.Sensors)
             {
                 if (sensor.ValuesTimeWindow != TimeSpan.Zero) sensor.ValuesTimeWindow = TimeSpan.Zero;
-                float value = sensor.Value ?? float.NaN;
+                float value = reader?.Value(sensor) ?? sensor.Value ?? float.NaN;
                 if (float.IsNaN(value) || float.IsInfinity(value)) continue;
                 AddChannel(sensor, value);
                 if (value < 0) continue;
@@ -258,6 +269,6 @@ internal sealed class Sample
             if ((editing || kind == 8 || requested.Count != 0) && depth < 8)
                 foreach (IHardware child in device.SubHardware) Read(child, kind == 8 ? 8 : 16, rank, depth + 1);
         }
-        catch (Exception ex) when (!(ex is OutOfMemoryException)) { failures |= kind; }
+        catch (Exception ex) when (!(ex.GetBaseException() is OutOfMemoryException)) { failures |= kind; }
     }
 }

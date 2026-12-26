@@ -9,6 +9,7 @@
 #include "TaskbarItemOrderHelper.h"
 #include "SupportedRenderEnums.h"
 #include <list>
+#include <memory>
 
 // CTaskBarDlg 对话框
 #define TASKBAR_WND_HEIGHT DPI(32)				//任务栏窗口的高度
@@ -42,6 +43,7 @@ public:
     const CRect& GetRectForDpiCheck() const;
 
     UINT GetDPI() const;
+    void ResetTextFrame();
     void SetDPI(UINT dpi);
     UINT DPI(UINT pixel) const;
     int DPI(int pixel) const;
@@ -138,6 +140,10 @@ protected:
     };
 
     std::vector<ItemWidthInfo> m_item_widths;   //任务栏窗口实际显示的每个部分的宽度
+    class TextFrame;
+    std::unique_ptr<TextFrame> m_text_frame;
+    bool CanReuseTextFrame() const;
+    void DrawItems(IDrawCommon& draw);
     std::map<CommonDisplayItem, CRect> m_item_rects;    //任务栏窗口每个部分的矩形区域
     CommonDisplayItem m_clicked_item;           //鼠标点击的任务栏项目
 

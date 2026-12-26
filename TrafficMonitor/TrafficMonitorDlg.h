@@ -271,6 +271,8 @@ protected:
     afx_msg LRESULT OnTaskbarWndClosed(WPARAM wParam, LPARAM lParam);
     afx_msg LRESULT OnMonitorInfoUpdated(WPARAM wParam, LPARAM lParam);
     afx_msg LRESULT OnDisplaychange(WPARAM wParam, LPARAM lParam);
+    afx_msg void OnSettingChange(UINT flags, LPCTSTR section);
+    afx_msg void OnFontChange();
     afx_msg LRESULT OnReopenTaksbarWnd(WPARAM wParam, LPARAM lParam);
 public:
     afx_msg void OnExitSizeMove();

@@ -32,6 +32,19 @@ internal static class GpuPlanTests
         Check(GpuPlan.NeedsFullGroup(0, 3, 0));
         Check(GpuPlan.NeedsFullGroup(0, 0, 3));
         Check(GpuPlan.NeedsFullGroup(0, 1, 1));
+        const string adapter = "/gpu-nvidia/0";
+        const string name = "NVIDIA GeForce RTX 4060 Laptop GPU";
+        const string load = adapter + "/Load/GPU Core";
+        const string power = adapter + "/Power/GPU Package";
+        Check(GpuPlan.CoreChannelsOnly(adapter, name, new[] { cpu, nv, power, load }));
+        Check(!GpuPlan.CoreChannelsOnly(adapter, name, new[] { cpu, nv, power }));
+        Check(!GpuPlan.CoreChannelsOnly(adapter, name, new[] { nv, load, power, intel }));
+        Check(!GpuPlan.CoreChannelsOnly(adapter, name, new[] { nv, load, power, adapter + "/Fan/GPU Fan 1" }));
+        Check(!GpuPlan.CoreChannelsOnly(adapter, name, new[] { nv, load, power, "/gpu-nvidia/1/Load/GPU Core" }));
+        Check(!GpuPlan.CoreChannelsOnly("/gpu-nvidia/1", name, new[] { nv, load, power }));
+        Check(!GpuPlan.CoreChannelsOnly(adapter, "NVIDIA GeForce RTX 5090", new[] { nv, load, power }));
+        Check(!GpuPlan.CoreChannelsOnly(adapter, "nvidia geforce rtx 5060", new[] { nv, load, power }));
+        Check(!GpuPlan.CoreChannelsOnly(adapter, name, new[] { nv, load, power, "/gpu-nvidia/0/Temperature/GPU Hot Spot" }));
         Console.WriteLine("PASS GPU selection and fallback for all 32 hardware masks");
     }
 }

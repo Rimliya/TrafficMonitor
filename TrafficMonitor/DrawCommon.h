@@ -6,7 +6,7 @@
 #include "Nullable.hpp"
 #include "DrawCommonEx.h"
 
-class CDrawCommon final : public IDrawCommon
+class CDrawCommon : public IDrawCommon
 {
 public:
 
