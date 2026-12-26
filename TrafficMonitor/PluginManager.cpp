@@ -77,13 +77,16 @@ void CPluginManager::LoadPlugins()
         if (!file_name.empty() && (file_name[0] == L'\\' || file_name[0] == L'/'))
             file_name = file_name.substr(1);
         //如果插件被禁用，则不加载插件
+#ifndef WITHOUT_TEMPERATURE
+        plugin_info.built_in = _wcsicmp(file_name.c_str(), L"HardwareMonitor.dll") == 0;
+#endif
         if (theApp.m_cfg_data.plugin_disabled.Contains(file_name))
         {
             plugin_info.state = PluginState::PS_DISABLE;
             continue;
         }
 #ifndef WITHOUT_TEMPERATURE
-        if (_wcsicmp(file_name.c_str(), L"HardwareMonitor.dll") == 0)
+        if (plugin_info.built_in)
             plugin_info.plugin = HardwareItems::Instance();
         else
 #endif

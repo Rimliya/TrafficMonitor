@@ -80,6 +80,9 @@ void CTrafficMonitorApp::LoadConfig()
     m_general_data.hard_disk_name = ini.GetString(L"general", L"hard_disk_name", L"");
     m_general_data.cpu_core_name = ini.GetString(L"general", L"cpu_core_name", L"Core Average");
     m_general_data.hardware_monitor_item = ini.GetInt(L"general", L"hardware_monitor_item", 0);
+#ifndef WITHOUT_TEMPERATURE
+    m_pawnio_deferred = ini.GetBool(L"general", L"pawnio_deferred", false);
+#endif
     std::vector<std::wstring> connections_hide;
     ini.GetStringList(L"general", L"connections_hide", connections_hide, std::vector<std::wstring>{});
     m_general_data.connections_hide.FromVector(connections_hide);
@@ -301,6 +304,9 @@ void CTrafficMonitorApp::SaveConfig()
     ini.WriteString(L"general", L"hard_disk_name", m_general_data.hard_disk_name);
     ini.WriteString(L"general", L"cpu_core_name", m_general_data.cpu_core_name);
     ini.WriteInt(L"general", L"hardware_monitor_item", m_general_data.hardware_monitor_item);
+#ifndef WITHOUT_TEMPERATURE
+    ini.WriteBool(L"general", L"pawnio_deferred", m_pawnio_deferred);
+#endif
     ini.WriteStringList(L"general", L"connections_hide", m_general_data.connections_hide.ToVector());
 
     //主窗口设置

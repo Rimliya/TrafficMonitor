@@ -138,14 +138,14 @@ BOOL CPluginManagerDlg::OnInitDialog()
     //向列表中插入行
     for (const auto& plugin : theApp.m_plugins.GetPlugins())
     {
-        std::wstring file_name = CFilePathHelper(plugin.file_path).GetFileName();
+        std::wstring file_name = CFilePathHelper(plugin.built_in ? theApp.m_module_path : plugin.file_path).GetFileName();
         CString error_info;
         error_info.Format(_T("%u %s"), plugin.error_code, CCommon::GetErrorMessage(plugin.error_code).GetString());
         CString status;
         switch (plugin.state)
         {
         case CPluginManager::PluginState::PS_SUCCEED:
-            status = CCommon::LoadText(IDS_PLUGIN_LOAD_SUCCEED);
+            status = CCommon::LoadText(plugin.built_in ? IDS_HARDWARE_BUILTIN : IDS_PLUGIN_LOAD_SUCCEED);
             break;
         case CPluginManager::PluginState::PS_MUDULE_LOAD_FAILED:
             status = CCommon::LoadTextFormat(IDS_PLUGIN_MODULE_LOAD_FAILED, { error_info });
@@ -165,7 +165,9 @@ BOOL CPluginManagerDlg::OnInitDialog()
         int index = m_list_ctrl.GetItemCount();
         m_list_ctrl.InsertItem(index, file_name.c_str(), m_list_ctrl.GetItemCount());
         m_list_ctrl.SetItemText(index, COL_NAME, plugin.Property(ITMPlugin::TMI_NAME).c_str());
-        if (plugin.state == CPluginManager::PluginState::PS_SUCCEED)
+        if (plugin.built_in)
+            m_list_ctrl.SetItemText(index, COL_VERSION, plugin.Property(ITMPlugin::TMI_VERSION).c_str());
+        else if (plugin.state == CPluginManager::PluginState::PS_SUCCEED)
         {
             //如果插件有更新，在版本号后添加更新信息
             PluginVersion cur_version(plugin.Property(ITMPlugin::TMI_VERSION));

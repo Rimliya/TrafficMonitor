@@ -42,6 +42,12 @@ foreach ($skin in $skins) {
 }
 if (!$Lite) {
     $entries['tm_sensors.dll'] = "$release\tm_sensors.dll"
+    $setup = "$release\sensors\PawnIO_setup.exe"
+    if ((Get-FileHash -LiteralPath $setup).Hash -ne '1f519a22e47187f70a1379a48ca604981c4fcf694f4e65b734aaa74a9fba3032' -or
+        (Get-AuthenticodeSignature -LiteralPath $setup).Status -ne 'Valid') {
+        throw 'Expected the unmodified signed PawnIO 2.2.0 installer'
+    }
+    $entries['sensors/PawnIO_setup.exe'] = $setup
     foreach ($lib in 'BlackSharp.Core','DiskInfoToolkit','HidSharp','LibreHardwareMonitorLib',
         'RAMSPDToolkit-NDD','System.Buffers','System.CodeDom','System.Memory','System.Numerics.Vectors',
         'System.Runtime.CompilerServices.Unsafe','System.Security.AccessControl',

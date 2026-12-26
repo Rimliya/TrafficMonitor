@@ -1045,6 +1045,11 @@
     <ClInclude Include="SensorMonitor.h" />
     <ClInclude Include="HardwareItems.h" />
     <ClCompile Include="HardwareItems.cpp" />
+    <ClInclude Include="PawnIO.h" />
+    <ClCompile Include="PawnIOSetup.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="PawnIOPrompt.cpp" />
   </ItemGroup>
   <ItemDefinitionGroup>
     <Link>

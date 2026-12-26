@@ -19,6 +19,7 @@
 #include "TaskbarHelper.h"
 #include "SkinManager.h"
 #include "HardwareItems.h"
+#include "PawnIO.h"
 
 #ifdef _DEBUG
 #define new DEBUG_NEW
@@ -795,6 +796,10 @@ void CTrafficMonitorDlg::_OnOptions(int tab, CWnd* pParent)
 
 void CTrafficMonitorDlg::ApplySettings(COptionsDlg& optionsDlg)
 {
+#ifndef WITHOUT_TEMPERATURE
+    const bool hardwareEnabled = PawnIO::NewlyEnabled(theApp.m_general_data.hardware_monitor_item,
+        optionsDlg.m_tab3_dlg.m_data.hardware_monitor_item);
+#endif
     bool is_always_on_top_changed = (optionsDlg.m_tab1_dlg.m_data.m_always_on_top != theApp.m_main_wnd_data.m_always_on_top);
     bool is_mouse_penerate_changed = (optionsDlg.m_tab1_dlg.m_data.m_mouse_penetrate != theApp.m_main_wnd_data.m_mouse_penetrate);
     bool is_alow_out_of_border_changed = (optionsDlg.m_tab1_dlg.m_data.m_alow_out_of_border != theApp.m_main_wnd_data.m_alow_out_of_border);
@@ -901,6 +906,10 @@ void CTrafficMonitorDlg::ApplySettings(COptionsDlg& optionsDlg)
         CSkinManager::Instance().Save();
     }
 
+#ifndef WITHOUT_TEMPERATURE
+    if (hardwareEnabled)
+        PawnIO::Offer(optionsDlg.GetSafeHwnd() ? optionsDlg.GetSafeHwnd() : m_hWnd, false);
+#endif
     theApp.SaveConfig();
     theApp.SaveGlobalConfig();
 }
@@ -1553,6 +1562,11 @@ void CTrafficMonitorDlg::OnTimer(UINT_PTR nIDEvent)
             }
 
             m_first_start = false;
+#ifndef WITHOUT_TEMPERATURE
+            // Migrated custom sensors can be active with all four general boxes off.
+            if ((theApp.m_general_data.hardware_monitor_item & 15) || HardwareItems::Mask())
+                PawnIO::Offer(m_hWnd, true);
+#endif
         }
 
         if (theApp.m_main_wnd_data.m_always_on_top && !theApp.m_cfg_data.m_hide_main_window)

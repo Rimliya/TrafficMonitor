@@ -29,7 +29,9 @@
 - 基础指标由 Windows API 和性能计数器负责。GPU、磁盘或频率计数器在部分系统不可用。已开启对应传感器时可以复用其数据。
 - 完整版默认关闭额外硬件组。需要温度时，进入「选项设置 → 常规设置 → 硬件监控」，只勾选需要的组，应用后等待一次采样。自定义传感器按旧配置独立启用。
 - 「插件管理」保留原硬件监控入口，支持原来的选项、硬件信息、项目标识和单位。该入口由主程序提供，直接读取 `plugins\HardwareMonitor.ini`，无需下载 `HardwareMonitor.dll`。添加、删除项目或变更硬件组后重启程序。禁用这个入口不影响常规设置里勾选的组。其他插件仍由原有插件系统加载。
-- [LibreHardwareMonitorLib 0.9.6](https://www.nuget.org/packages/LibreHardwareMonitorLib/0.9.6) 与依赖在 `sensors` 内配套使用。部分 CPU 和主板传感器依赖设备支持及可用的 [PawnIO](https://pawnio.eu/)。本包不安装、删除或启停驱动，不附带 WinRing0。缺少读数时可继续使用基础指标。无需关闭内存完整性或安全软件。
+- [LibreHardwareMonitorLib 0.9.6](https://www.nuget.org/packages/LibreHardwareMonitorLib/0.9.6) 与依赖在 `sensors` 内配套使用。部分 CPU 和主板温度需要 [PawnIO](https://pawnio.eu/)。完整版已附带官方签名安装程序，无需另行下载。Lite 不含硬件采样器和安装程序。
+- 64 位 Windows 上，启用硬件组并应用、打开内置硬件监控选项或首次带着已有传感器配置启动时，会检查 PawnIO。仅在确认缺失时提供「一键安装 PawnIO」。点击后校验文件，离线安装常规签名版。驱动运行后采样器会自动刷新。如 Windows 提示需要重启，请自行安排时间。
+- 选择「暂不安装」不会影响基础指标，下次启动也不会重复询问。想稍后安装时，重新启用硬件组或进入「插件管理 → 硬件监控 → 选项」。已有安装记录或驱动服务时会跳过安装，即使服务已停止。读数仍取决于硬件支持。无需关闭内存完整性或安全软件。本包不附带 WinRing0。
 - 更换皮肤时可选「刻度 · 明」「刻度 · 暗」「刻度 · 双行」。双行皮肤的大窗口显示 CPU 和 GPU 的占用与温度、网速、内存和磁盘，小窗口保留网速、内存和磁盘。任务栏的「预设 5」只切换配色。默认皮肤和原有四个预设保持不变。
 
 ## 右侧任务栏
@@ -78,4 +80,4 @@ pwsh -NoProfile -File tools/Package.ps1 -Arch x64 -Lite
 
 x86 使用对应的开发者终端和 `i686-pc-windows-msvc` 目标，将命令中的 x64 替换为 x86。打包输出在 `artifacts/delivery`。运行 `pwsh -NoProfile -File tests/Verify-Package.ps1 <本地生成的压缩包路径>` 可验证位数、语言与皮肤、传感器通信及配置迁移。默认测试使用模拟采集进程。测试参数 `-LiveSamples 60` 会额外读取本机 CPU 和 GPU。不要在正式安装目录运行故障测试。
 
-还原依赖时使用 Cargo 和 NuGet 锁文件。第一次完整构建会获取固定版本的 [TrafficMonitorPlugins 设置界面](https://github.com/zhongyang219/TrafficMonitorPlugins/tree/6e16f66572df917f6bb34356c605d4133cf9697c/Plugins/HardwareMonitor)。仅编译其设置界面及依赖源码，绑定本分支的 0.9.6 库。参考了 [Evopower 的温度修复思路](https://github.com/Evopower/trafficmonitor-hardware-temperature-fix) 和 [RELAY 的分组展示](https://github.com/hansong1994/RELAY-Monitor)。第三方许可位于源代码的 `third_party` 或解压目录的 `licenses`。
+还原依赖时使用 Cargo 和 NuGet 锁文件。完整版从官方获取 PawnIO Setup 2.2.0，并校验固定 SHA-256 及 Authenticode 签名。离线构建时可预先把原始安装程序放入 `artifacts\pawnio\PawnIO_setup.exe`。第一次完整构建会获取固定版本的 [TrafficMonitorPlugins 设置界面](https://github.com/zhongyang219/TrafficMonitorPlugins/tree/6e16f66572df917f6bb34356c605d4133cf9697c/Plugins/HardwareMonitor)。仅编译其设置界面及依赖源码，绑定本分支的 0.9.6 库。参考了 [Evopower 的温度修复思路](https://github.com/Evopower/trafficmonitor-hardware-temperature-fix) 和 [RELAY 的分组展示](https://github.com/hansong1994/RELAY-Monitor)。第三方许可位于源代码的 `third_party` 或解压目录的 `licenses`。

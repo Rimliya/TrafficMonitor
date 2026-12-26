@@ -10,6 +10,7 @@ The full build redistributes these unmodified MPL 2.0 libraries. The following l
 | RAMSPDToolkit-NDD | 1.4.2 | [RAMSPDToolkit](https://github.com/Blacktempel/RAMSPDToolkit/tree/3b47b960e0830fef344624ad5e389675d5f0a1ce) |
 
 - [LibreHardwareMonitor notices](LibreHardwareMonitor.NOTICES.txt) cover its third-party components, including [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules).
+- Full builds include the unmodified [PawnIO Setup 2.2.0](https://github.com/namazso/PawnIO.Setup/releases/tag/2.2.0) by namazso. Its redistribution notice permits redistribution of the unmodified installer. SHA-256 is 1f519a22e47187f70a1379a48ca604981c4fcf694f4e65b734aaa74a9fba3032. See the [driver source and license](https://github.com/namazso/PawnIO/tree/2.2.0). The installer is optional and only runs on explicit request.
 - [HIDSharp 2.6.4](https://www.nuget.org/packages/HidSharp/2.6.4) uses [Apache 2.0](HidSharp.txt).
 - The System.* assemblies use the [.NET MIT license](dotnet-MIT.txt). The dependency versions are pinned in OpenHardwareMonitorApi/SensorHost/packages.lock.json.
 - [windows-sys and windows-link](https://github.com/microsoft/windows-rs) use the [MIT license](windows-rs-MIT.txt).

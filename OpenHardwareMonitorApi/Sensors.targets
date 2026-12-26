@@ -10,6 +10,7 @@
   <Target Name="BuildSensors" BeforeTargets="PrepareForBuild"
           Condition="('$(Configuration)' == 'Release' Or '$(Configuration)' == 'Debug') And '$(DesignTimeBuild)' != 'true'">
     <MakeDir Directories="$(OutDir)sensors" />
+    <Exec Command="pwsh.exe -NoProfile -NonInteractive -File &quot;$(SensorsRoot)Get-PawnIO.ps1&quot; -OutputDir &quot;$(OutDir)sensors&quot;" />
     <Exec WorkingDirectory="$(SensorsRoot)" Command="cargo build --release --locked --target $(SensorTarget) --target-dir target" />
     <Copy SourceFiles="$(SensorsRoot)target\$(SensorTarget)\release\tm_sensors.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
     <Exec Command="dotnet build &quot;$(SensorsRoot)SensorHost\SensorHost.csproj&quot; -c Release -r win-$(SensorArch) -p:RestoreLockedMode=true -o &quot;$(OutDir)sensors&quot;" />

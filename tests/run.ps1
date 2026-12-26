@@ -35,6 +35,8 @@ try {
     $flags = @('/nologo','/std:c++20','/EHsc','/O2','/DUNICODE','/D_UNICODE','/UNDEBUG',"/I$root\TrafficMonitor")
     cl.exe @flags "$PSScriptRoot\native.cpp" iphlpapi.lib /Fenative.exe
     & .\native.exe
+    cl.exe @flags "$PSScriptRoot\PawnIOTests.cpp" advapi32.lib ole32.lib user32.lib comctl32.lib /FePawnIOTests.exe
+    & .\PawnIOTests.exe "$release\sensors\PawnIO_setup.exe"
     cl.exe @flags "$PSScriptRoot\FakeHost.cpp" "/Fe$one\sensors\TrafficMonitor.Sensors.exe"
     Copy-Item "$one\sensors\TrafficMonitor.Sensors.exe" "$one\sensors\TrafficMonitor.Options.exe"
     cl.exe @flags "$PSScriptRoot\transport.cpp" "/Fe$one\transport.exe"

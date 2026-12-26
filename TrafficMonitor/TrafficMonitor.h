@@ -103,6 +103,7 @@ public:
 
 #ifndef WITHOUT_TEMPERATURE
     SensorMonitor m_sensors;
+    bool m_pawnio_deferred{};
 #endif
     CCriticalSection m_monitor_lock;
     CLazyConstructable<class CTaskBarDlgDrawCommonSupport> m_d2d_taskbar_draw_common_support{}; // 当使用D2D渲染时自动初始化的全局依赖

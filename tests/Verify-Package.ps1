@@ -62,6 +62,12 @@ function Test-GraphicsImports([string]$File) {
 }
 Test-GraphicsImports "$app\TrafficMonitor.exe"
 if ($full) {
+    $setup = "$app\sensors\PawnIO_setup.exe"
+    if ((Get-FileHash -LiteralPath $setup).Hash -ne '1f519a22e47187f70a1379a48ca604981c4fcf694f4e65b734aaa74a9fba3032' -or
+        (Get-AuthenticodeSignature -LiteralPath $setup).Status -ne 'Valid' -or
+        (Get-Item -LiteralPath $setup).VersionInfo.ProductVersion -ne '2.2.0.0') {
+        throw 'Unverified PawnIO installer'
+    }
     $sensor = "$app\sensors\TrafficMonitor.Sensors.exe"
     Test-PEArchitecture "$app\tm_sensors.dll"
     Test-PEArchitecture $sensor
@@ -80,7 +86,8 @@ if ($full) {
         $frame = [IO.File]::ReadAllBytes($outputFile)
         if ($hostProcess.ExitCode -ne 0 -or $frame.Length -ne 28 -or [BitConverter]::ToInt32($frame,0) -ne 28 -or [Text.Encoding]::ASCII.GetString($frame,4,4) -ne 'TMS1') { throw 'Invalid sensor response' }
     } finally { $env:TM_SENSOR_ITEMS = $oldProfile }
-} elseif ($files.Extension -contains '.dll' -or (Test-Path -LiteralPath "$app\sensors")) {
+} elseif ($files.Extension -contains '.dll' -or (Test-Path -LiteralPath "$app\sensors") -or
+          $files.Name -match 'PawnIO') {
     throw 'Unexpected dependencies in Lite'
 }
 # Use generated data, including a non-ASCII folder name. Old binaries must stay behind.

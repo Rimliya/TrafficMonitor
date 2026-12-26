@@ -24,6 +24,7 @@ public:
     struct PluginInfo
     {
         wstring file_path;      //文件路径
+        bool built_in{};          // Keep the legacy file_path only as the settings key.
         HMODULE plugin_module{};  //dll module
         ITMPlugin* plugin{};      //插件对象
         std::vector<IPluginItem*> plugin_items; //插件提供的所有显示项目

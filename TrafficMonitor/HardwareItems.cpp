@@ -4,6 +4,7 @@
 #ifndef WITHOUT_TEMPERATURE
 #include "TrafficMonitor.h"
 #include "HardwareItems.h"
+#include "PawnIO.h"
 #include "IniHelper.h"
 #include <cmath>
 #include <deque>
@@ -128,8 +129,8 @@ namespace
             config = directory;
             chinese = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_CHINESE;
             CIniHelper labels(chinese ? theApp.m_module_dir + L"sensors\\HardwareMonitor.zh-CN.ini" : L"");
-            title = labels.GetString(L"labels", L"PluginName", L"Hardware monitor plugin");
-            description = labels.GetString(L"labels", L"PluginDescription", L"Hardware monitor plugin for TrafficMonitor.");
+            title = CCommon::LoadText(IDS_HARDWARE_BUILTIN_NAME).GetString();
+            description = CCommon::LoadText(IDS_HARDWARE_BUILTIN_DESCRIPTION).GetString();
             command = labels.GetString(L"labels", L"HardwareInfo", L"Hardware info");
             icon = static_cast<HICON>(LoadImageW(nullptr, (theApp.m_module_dir + L"sensors\\HardwareMonitor.ico").c_str(),
                 IMAGE_ICON, 16, 16, LR_LOADFROMFILE));
@@ -204,8 +205,9 @@ namespace
             }
         }
 
-        void Open(bool info)
+        void Open(bool info, void* owner)
         {
+            PawnIO::Offer(static_cast<HWND>(owner), false);
             CSingleLock lock(&theApp.m_monitor_lock, TRUE);
             auto error = theApp.m_sensors.Edit(info, theApp.m_module_dir, config, profile);
             lock.Unlock();
@@ -256,10 +258,10 @@ namespace
             return tooltip.c_str();
         }
         void* GetPluginIcon() override { return icon; }
-        OptionReturn ShowOptionsDialog(void*) override { Open(false); return OR_OPTION_UNCHANGED; }
+        OptionReturn ShowOptionsDialog(void* owner) override { Open(false, owner); return OR_OPTION_UNCHANGED; }
         int GetCommandCount() override { return 1; }
         const wchar_t* GetCommandName(int) override { return command.c_str(); }
-        void OnPluginCommand(int, void*, void*) override { Open(true); }
+        void OnPluginCommand(int, void* owner, void*) override { Open(true, owner); }
 
         void Publish(const SensorSnapshot& snapshot)
         {

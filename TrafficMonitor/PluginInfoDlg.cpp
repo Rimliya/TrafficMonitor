@@ -35,8 +35,9 @@ void CPluginInfoDlg::ShowInfo()
         auto& plugin_info = theApp.m_plugins.GetPlugins()[m_cur_index];
         m_info_list.SetItemText(RI_NAME, 1, plugin_info.Property(ITMPlugin::TMI_NAME).c_str());
         m_info_list.SetItemText(RI_DESCRIPTION, 1, plugin_info.Property(ITMPlugin::TMI_DESCRIPTION).c_str());
-        m_info_list.SetItemText(RI_FILE_NAME, 1, CFilePathHelper(plugin_info.file_path).GetFileName().c_str());
-        m_info_list.SetItemText(RI_FILE_PATH, 1, plugin_info.file_path.c_str());
+        const auto& path = plugin_info.built_in ? theApp.m_module_path : plugin_info.file_path;
+        m_info_list.SetItemText(RI_FILE_NAME, 1, CFilePathHelper(path).GetFileName().c_str());
+        m_info_list.SetItemText(RI_FILE_PATH, 1, path.c_str());
         m_info_list.SetItemText(RI_ITEM_NUM, 1, std::to_wstring(plugin_info.plugin_items.size()).c_str());
         wstring item_names;
         wstring item_id;
