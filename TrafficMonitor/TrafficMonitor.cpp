@@ -265,10 +265,8 @@ void CTrafficMonitorApp::LoadConfig()
     m_taskbar_data.netspeed_figure_max_value_unit = ini.GetInt(L"task_bar", L"netspeed_figure_max_value_unit", 1);
     m_taskbar_data.graph_color_following_system = ini.GetBool(L"task_bar", L"graph_color_following_system", true);
 
-    if (CTaskBarDlgDrawCommonSupport::CheckSupport())
-        m_taskbar_data.disable_d2d = ini.GetBool(L"task_bar", L"disable_d2d", true);
-    else
-        m_taskbar_data.disable_d2d = true;
+    m_taskbar_data.disable_d2d = ini.GetBool(L"task_bar", L"disable_d2d", true)
+        || !CTaskBarDlgDrawCommonSupport::CheckSupport();
     m_taskbar_data.enable_colorful_emoji = ini.GetBool(L"task_bar", L"enable_colorful_emoji", true);
 
     //其他设置

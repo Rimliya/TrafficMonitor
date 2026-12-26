@@ -36,12 +36,29 @@ internal static class Program
         {
             computer.Open();
             int failed = 0;
+            var sample = new Sample();
+            bool discreteFirst = GpuPlan.PreferNvidia(mask, sample.Requested);
             // Initialize groups independently so a missing driver does not suppress GPU/disk data.
+            // LHM 0.9.6 enumerates Intel GPUs (and initializes IGCL) only if
+            // CPU monitoring is already active when the GPU group is opened.
+            if (discreteFirst)
+            {
+                try { computer.IsGpuEnabled = true; }
+                catch (Exception ex) when (!(ex is OutOfMemoryException))
+                {
+                    // A failed setter can leave partial groups before it sets
+                    // IsGpuEnabled. No other groups have been opened yet.
+                    computer.Reset();
+                    discreteFirst = false;
+                }
+            }
             try { computer.IsCpuEnabled = (mask & 1) != 0; } catch (Exception) { failed |= 1; }
-            try { computer.IsGpuEnabled = (mask & 2) != 0; } catch (Exception) { failed |= 2; }
+            if (!discreteFirst)
+            {
+                try { computer.IsGpuEnabled = (mask & 2) != 0; } catch (Exception) { failed |= 2; }
+            }
             try { computer.IsStorageEnabled = (mask & 4) != 0; } catch (Exception) { failed |= 4; }
             try { computer.IsMotherboardEnabled = (mask & 8) != 0; } catch (Exception) { failed |= 8; }
-            var sample = new Sample();
             try { computer.IsBatteryEnabled = sample.Extra(1); } catch (Exception) { failed |= 16; }
             try { computer.IsNetworkEnabled = sample.Extra(2); } catch (Exception) { failed |= 16; }
             try { computer.IsMemoryEnabled = sample.Extra(4); } catch (Exception) { failed |= 16; }
@@ -49,7 +66,19 @@ internal static class Program
             try { computer.IsPsuEnabled = sample.Extra(16); } catch (Exception) { failed |= 16; }
             do
             {
-                sample.Send(computer, failed, output);
+                if (!sample.Send(computer, failed, output, discreteFirst))
+                {
+                    // The preferred device is missing or lost a reading. Reopen
+                    // once in the original order to preserve Intel fallback.
+                    discreteFirst = false;
+                    try
+                    {
+                        computer.IsGpuEnabled = false;
+                        computer.IsGpuEnabled = true;
+                    }
+                    catch (Exception ex) when (!(ex is OutOfMemoryException)) { failed |= 2; }
+                    sample.Send(computer, failed, output);
+                }
             } while (input.ReadByte() == mask);
             return 0;
         }
@@ -68,6 +97,7 @@ internal sealed class Sample
 
     // Keep the identifiers used by the original HardwareMonitor settings editor.
     private readonly Dictionary<string, int> requested = new Dictionary<string, int>(StringComparer.Ordinal);
+    internal IEnumerable<string> Requested => requested.Keys;
     private readonly Dictionary<ISensor, int> channels = new Dictionary<ISensor, int>();
     private readonly int extraGroups;
     internal bool Extra(int flag) => (extraGroups & flag) != 0;
@@ -83,9 +113,14 @@ internal sealed class Sample
         writer = new BinaryWriter(new MemoryStream(buffer, true));
     }
 
-    internal void Send(Computer computer, int failed, Stream output)
+    internal bool Send(Computer computer, int failed, Stream output, bool discreteFirst = false)
     {
         int length = Capture(computer, failed);
+        if (discreteFirst && GpuPlan.NeedsFullGroup(failures, gpuTempRank, gpuLoadRank))
+        {
+            channels.Clear(); // release references to the departing devices
+            return false;
+        }
         if (editing)
         {
             // The dialog must stay responsive even if a frame exceeds the pipe buffer.
@@ -99,6 +134,7 @@ internal sealed class Sample
             output.Write(buffer, 0, length);
             output.Flush();
         }
+        return true;
     }
 
     private int Capture(Computer computer, int failed)

@@ -2,7 +2,7 @@
 #include "SupportedRenderEnums.h"
 #include "TaskBarDlgDrawCommon.h"
 
-CSupportedRenderEnums::CSupportedRenderEnums()
+void CSupportedRenderEnums::DetectSupport()
 {
     if (CDCompositionSupport::CheckSupport() && CDxgi1Support2::CheckSupport())
     {

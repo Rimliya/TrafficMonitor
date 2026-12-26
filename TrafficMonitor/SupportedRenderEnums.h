@@ -12,7 +12,8 @@ public:
     constexpr static std::size_t D2D1_WITH_DCOMPOSITION_INDEX = 1;
     constexpr static std::size_t D2D1_INDEX = 2;
 
-    CSupportedRenderEnums();
+    CSupportedRenderEnums() = default;
+    void DetectSupport();
     ~CSupportedRenderEnums() = default;
     void EnableDefaultOnly() noexcept;
     void DisableD2D1() noexcept;

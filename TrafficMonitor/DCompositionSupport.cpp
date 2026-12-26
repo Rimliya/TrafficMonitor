@@ -1,12 +1,13 @@
 ﻿#include "stdafx.h"
 #include "DCompositionSupport.h"
 #include "Common.h"
-#include "DllFunctions.h"
+
+#pragma comment(lib, "dcomp.lib")
 
 void CDCompositionDevice::Recreate(Microsoft::WRL::ComPtr<IDXGIDevice> p_dxgi_device)
 {
     ThrowIfFailed<CDCompositionException>(
-        CDllFunctions::DCompositionCreateDevice(
+        ::DCompositionCreateDevice(
             p_dxgi_device.Get(),
             IID_PPV_ARGS(&m_p_device)),
         TRAFFICMONITOR_ERROR_STR("Recreate DComposition device failed."));

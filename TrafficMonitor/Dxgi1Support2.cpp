@@ -1,7 +1,6 @@
 ﻿#include "stdafx.h"
 #include "Dxgi1Support2.h"
 #include "Common.h"
-#include "DllFunctions.h"
 
 void CDxgiSwapChain1::Recreate(Microsoft::WRL::ComPtr<IUnknown> p_device, const DXGI_SWAP_CHAIN_DESC1& ref_desc1, IDXGIOutput* p_output)
 {
@@ -58,7 +57,7 @@ IDXGIFactory2* CDxgi1Support2::GetFactory()
             flags |= DXGI_CREATE_FACTORY_DEBUG;
 #endif
             ThrowIfFailed<CDxgiException>(
-                CDllFunctions::CreateDXGIFactory2(
+                ::CreateDXGIFactory2(
                     flags,
                     IID_PPV_ARGS(pp_factory)),
                 TRAFFICMONITOR_ERROR_STR("Create dxgi factory2 failed."));

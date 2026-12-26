@@ -1046,6 +1046,11 @@
     <ClInclude Include="HardwareItems.h" />
     <ClCompile Include="HardwareItems.cpp" />
   </ItemGroup>
+  <ItemDefinitionGroup>
+    <Link>
+      <DelayLoadDLLs>%(DelayLoadDLLs);d3d10_1.dll;dxgi.dll;d2d1.dll;dwrite.dll;dcomp.dll;d3dcompiler_47.dll</DelayLoadDLLs>
+    </Link>
+  </ItemDefinitionGroup>
   <Import Project="..\OpenHardwareMonitorApi\Sensors.targets" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

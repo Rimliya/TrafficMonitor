@@ -6,10 +6,10 @@
 #include "D3D10Support1.h"
 #include "Common.h"
 #include "Nullable.hpp"
-#include "DllFunctions.h"
 
 #pragma comment(lib, "DXGI.lib")
 #pragma comment(lib, "D3D10_1.lib")
+#pragma comment(lib, "d3dcompiler.lib")
 
 using Microsoft::WRL::ComPtr;
 
@@ -200,14 +200,17 @@ auto CShader::Compile() const
 
     if (m_is_config_changed)
     {
-        if (!CDllFunctions::D3DCompile.HasValue())
+        // Shader blobs can outlive this function and are released at exit.
+        // Let the delay loader keep the compiler available through teardown.
+        static const bool available = FunctionChecker::CheckFunctionExist(L"d3dcompiler_47.dll", "D3DCompile");
+        if (!available)
         {
             throw std::runtime_error{
                 TRAFFICMONITOR_ERROR_STR("Can not find function D3DCompile in d3dcompiler_47.dll or d3dcompiler_47.dll is not exist.")};
         }
         ComPtr<ID3DBlob> p_error_message{};
         ThrowIfFailed<CDXShaderException>(
-            CDllFunctions::D3DCompile(
+            ::D3DCompile(
                 m_code.c_str(),
                 m_code.size(),
                 m_name.c_str(),

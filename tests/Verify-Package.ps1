@@ -37,6 +37,30 @@ function Test-PEArchitecture([string]$File) {
         [BitConverter]::ToUInt16($bytes,$offset+4) -ne $machine) { throw "Wrong architecture $File" }
 }
 Test-PEArchitecture "$app\TrafficMonitor.exe"
+# Check the linked executable in both flavors. A function-local compiler DLL
+# can be unloaded while static shader blobs still point into its vtable.
+function Test-GraphicsImports([string]$File) {
+    $stream = [IO.File]::OpenRead($File)
+    try {
+        $pe = [Reflection.PortableExecutable.PEReader]::new($stream)
+        $table = $pe.PEHeaders.PEHeader.DelayImportTableDirectory
+        $section = $pe.GetSectionData($table.RelativeVirtualAddress)
+        $names = for ($offset = 0; $offset + 32 -le $table.Size; $offset += 32) {
+            # MSVC delay descriptors use 32-bit RVAs on both x86 and x64.
+            $rva = [BitConverter]::ToInt32([byte[]]$section.GetContent($offset + 4, 4), 0)
+            if (!$rva) { break }
+            $name = $pe.GetSectionData($rva)
+            [Text.Encoding]::ASCII.GetString([byte[]]$name.GetContent(0, [Math]::Min(64, $name.Length))).Split([char]0)[0]
+        }
+        foreach ($dll in 'd3d10_1.dll','d2d1.dll','dxgi.dll','dwrite.dll','dcomp.dll','d3dcompiler_47.dll') {
+            if ($dll -notin $names) { throw "Expected a delay import for $dll in $File" }
+        }
+    } finally {
+        if ($pe) { $pe.Dispose() }
+        $stream.Dispose()
+    }
+}
+Test-GraphicsImports "$app\TrafficMonitor.exe"
 if ($full) {
     $sensor = "$app\sensors\TrafficMonitor.Sensors.exe"
     Test-PEArchitecture "$app\tm_sensors.dll"

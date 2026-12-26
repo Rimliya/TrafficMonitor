@@ -576,6 +576,22 @@ void CTrafficMonitorDlg::CloseTaskBarWnd()
     }
 }
 
+// During Task View Explorer can temporarily reject SetParent with error 87.
+// Keep the existing fallback and wait for the normal shell before retrying.
+static bool IsShellOverlayActive()
+{
+    const HWND foreground = ::GetForegroundWindow();
+    wchar_t name[64]{};
+    if (!foreground || !::GetClassNameW(foreground, name, _countof(name)) ||
+        wcscmp(name, L"XamlExplorerHostIslandWindow") != 0)
+        return false;
+
+    DWORD shellPid{}, foregroundPid{};
+    ::GetWindowThreadProcessId(::FindWindowW(L"Shell_TrayWnd", nullptr), &shellPid);
+    ::GetWindowThreadProcessId(foreground, &foregroundPid);
+    return shellPid && shellPid == foregroundPid;
+}
+
 void CTrafficMonitorDlg::OpenTaskBarWnd()
 {
     // 强制初始化theApp.m_is_windows11_taskbar的值
@@ -588,7 +604,7 @@ void CTrafficMonitorDlg::OpenTaskBarWnd()
         m_tBarDlg = new CClassicalTaskbarDlg();
 
     CSupportedRenderEnums supported_render_enums{};
-    CTaskBarDlg::DisableRenderFeatureIfNecessary(supported_render_enums);
+    CTaskBarDlg::SelectRenderFeatures(supported_render_enums);
     auto render_type = supported_render_enums.GetAutoFitEnum();
     // WS_EX_LAYERED 和 WS_EX_NOREDIRECTIONBITMAP 可以共存，见微软示例代码
     // https://github.com/microsoft/Windows-classic-samples/blob/7cbd99ac1d2b4a0beffbaba29ea63d024ceff700/Samples/DynamicDPI/cpp/SampleDesktopWindow.cpp#L179
@@ -1611,7 +1627,8 @@ void CTrafficMonitorDlg::OnTimer(UINT_PTR nIDEvent)
             //每隔10秒钟检测一次是否可以嵌入任务栏
             if (!theApp.m_win_version.IsWine() && IsTaskbarWndValid() && m_timer_cnt % 10 == 1)
             {
-                if (m_tBarDlg->GetCannotInsertToTaskBar() && m_insert_to_taskbar_cnt < MAX_INSERT_TO_TASKBAR_CNT)
+                if (m_tBarDlg->GetCannotInsertToTaskBar() && m_insert_to_taskbar_cnt < MAX_INSERT_TO_TASKBAR_CNT &&
+                    !(m_tBarDlg->GetErrorCode() == ERROR_INVALID_PARAMETER && IsShellOverlayActive()))
                 {
                     CloseTaskBarWnd();
                     OpenTaskBarWnd();

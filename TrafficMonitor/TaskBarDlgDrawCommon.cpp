@@ -310,6 +310,9 @@ void CTaskBarDlgDrawCommonSupport::RecreateD2D1Device(const HRESULT recreate_rea
 
 void CTaskBarDlgDrawCommonSupport::RecreateDCompositionDevice(const HRESULT recreate_reason)
 {
+    // The layered D2D renderer also calls RecreateAll on systems without DirectComposition.
+    if (!CDCompositionSupport::CheckSupport() || !CDxgi1Support2::CheckSupport())
+        return;
     if (recreate_reason != S_OK)
     {
         DrawCommonHelper::LogDeviceRecreateReason(recreate_reason);
@@ -336,7 +339,9 @@ void CTaskBarDlgDrawCommonSupport::RecreateDCompositionDevice(const HRESULT recr
 
 bool CTaskBarDlgDrawCommonSupport::CheckSupport() noexcept
 {
-    return CD2D1Support1::CheckSupport() && CDWriteSupport::CheckSupport();
+    static const bool supported = CD2D1Support1::CheckSupport() && CDWriteSupport::CheckSupport() &&
+        CD3D10Support1::CheckSupport() && FunctionChecker::CheckFunctionExist(L"dxgi.dll", "CreateDXGIFactory1");
+    return supported;
 }
 
 auto CTaskBarDlgDrawCommonWindowSupport::CD3DGdiInteropHelper::CreateDefaultTexture(ComPtr<ID3D10Device1> p_device1, D2D1_SIZE_U size)

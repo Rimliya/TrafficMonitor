@@ -25,6 +25,8 @@ try {
     cargo fmt --manifest-path $manifest --check
     cargo clippy @cargoArgs --all-targets -- -D warnings
     cargo test @cargoArgs
+    & "$env:SystemRoot\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo "/platform:$Arch" /out:GpuPlanTests.exe "$root\OpenHardwareMonitorApi\SensorHost\GpuPlan.cs" "$PSScriptRoot\GpuPlanTests.cs"
+    & .\GpuPlanTests.exe
     $flags = @('/nologo','/std:c++20','/EHsc','/O2','/DUNICODE','/D_UNICODE','/UNDEBUG',"/I$root\TrafficMonitor")
     cl.exe @flags "$PSScriptRoot\native.cpp" iphlpapi.lib /Fenative.exe
     & .\native.exe

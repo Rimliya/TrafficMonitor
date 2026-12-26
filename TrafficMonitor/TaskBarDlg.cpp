@@ -427,19 +427,17 @@ void CTaskBarDlg::MoveWindow(CRect rect)
     }
 }
 
-void CTaskBarDlg::DisableRenderFeatureIfNecessary(CSupportedRenderEnums& ref_supported_render_enums)
+void CTaskBarDlg::SelectRenderFeatures(CSupportedRenderEnums& render)
 {
-    bool is_transparent = theApp.m_taskbar_data.IsTaskbarTransparent();
-    // UpdateLayeredWindowIndirect失败则禁用D2D
-    if (theApp.m_taskbar_data.update_layered_window_error_code)
-    {
-        ref_supported_render_enums.DisableD2D1();
-    }
-    // 不符合条件则启用Default（MFC）
-    if (!is_transparent || theApp.m_taskbar_data.auto_set_background_color || theApp.m_taskbar_data.disable_d2d)
-    {
-        ref_supported_render_enums.EnableDefaultOnly();
-    }
+    // Do not initialize a graphics runtime for a GDI taskbar.
+    render.EnableDefaultOnly();
+    const auto& settings = theApp.m_taskbar_data;
+    if (settings.disable_d2d || settings.auto_set_background_color || !settings.IsTaskbarTransparent())
+        return;
+
+    render.DetectSupport();
+    if (settings.update_layered_window_error_code)
+        render.DisableD2D1();
 }
 
 void CTaskBarDlg::TryDrawStatusBar(IDrawCommon& drawer, const CRect& rect_bar, int usage_percent)
@@ -1017,7 +1015,7 @@ BOOL CTaskBarDlg::OnInitDialog()
     theApp.m_taskbar_data.is_windows_web_experience_detected =
         WindowsWebExperienceDetector::IsDetected();
     // 根据任务栏窗口的设置禁用必要的渲染选项，仅透明且支持D2D渲染时才会使用D2D渲染
-    DisableRenderFeatureIfNecessary(m_supported_render_enums);
+    SelectRenderFeatures(m_supported_render_enums);
     //设置隐藏任务栏图标
     ModifyStyleEx(0, WS_EX_TOOLWINDOW);
 
@@ -1028,7 +1026,12 @@ BOOL CTaskBarDlg::OnInitDialog()
     ApplyWindowTransparentColor();
 
     InitTaskbarWnd();
-    m_connot_insert_to_task_bar = !(::SetParent(this->m_hWnd, GetParentHwnd())); //把程序窗口设置成任务栏的子窗口
+    const HWND parent = GetParentHwnd();
+    ::SetLastError(ERROR_SUCCESS);
+    if (parent) ::SetParent(m_hWnd, parent);
+    // SetParent returns the previous parent. A popup may have had none.
+    m_error_code = parent ? ::GetLastError() : ERROR_INVALID_WINDOW_HANDLE;
+    m_connot_insert_to_task_bar = !parent || ::GetAncestor(m_hWnd, GA_PARENT) != parent;
 
     //根据已经确定的任务栏最小化窗口区域得到屏幕并获得所在屏幕的DPI（Windows 8.1及其以上）
     if (theApp.m_win_version.IsWindows8Point1OrLater())
@@ -1052,7 +1055,6 @@ BOOL CTaskBarDlg::OnInitDialog()
     m_rect.SetRectEmpty();
     m_rect.bottom = m_window_height;
     m_rect.right = m_rect.left + m_window_width;
-    m_error_code = GetLastError();
     AdjustWindowPos(true);
 
     SetBackgroundColor(theApp.m_taskbar_data.back_color);
