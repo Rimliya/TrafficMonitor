@@ -470,12 +470,11 @@ bool CTaskBarDlg::AdjustWindowPos(bool force_adjust)
 
     ::GetWindowRect(m_hTaskbar, m_rcTaskbar);   //获得任务栏的矩形区域
 
-    static bool last_taskbar_on_top_or_bottom;
+    const bool last_taskbar_on_top_or_bottom = m_taskbar_on_top_or_bottom;
     CheckTaskbarOnTopOrBottom();
     if (force_adjust || m_taskbar_on_top_or_bottom != last_taskbar_on_top_or_bottom)
     {
         CalculateWindowSize();
-        last_taskbar_on_top_or_bottom = m_taskbar_on_top_or_bottom;
         force_adjust = true;
     }
 
@@ -654,7 +653,7 @@ CString CTaskBarDlg::GetMouseTipsInfo()
     }
     if (!IsItemShow(TDI_CPU))
     {
-        temp.Format(_T("\r\n%s: %d %%"), CCommon::LoadText(IDS_CPU_USAGE), theApp.m_cpu_usage);
+        temp.Format(_T("\r\n%s: %d %%"), CCommon::LoadText(IDS_CPU_USAGE), theApp.m_cpu_usage.load());
         tip_info += temp;
     }
     if (!IsShowCpuMemory())
@@ -667,7 +666,7 @@ CString CTaskBarDlg::GetMouseTipsInfo()
     {
         temp.Format(_T("\r\n%s: %s/%s (%d %%)"), CCommon::LoadText(IDS_MEMORY_USAGE),
             CCommon::KBytesToString(theApp.m_used_memory),
-            CCommon::KBytesToString(theApp.m_total_memory), theApp.m_memory_usage);
+            CCommon::KBytesToString(theApp.m_total_memory), theApp.m_memory_usage.load());
         tip_info += temp;
     }
     else
@@ -679,13 +678,13 @@ CString CTaskBarDlg::GetMouseTipsInfo()
     }
     if (!IsItemShow(TDI_CPU_FREQ) && theApp.m_cpu_freq > 0)
     {
-        temp.Format(_T("\r\n%s: %s"), CCommon::LoadText(IDS_CPU_FREQ), CCommon::FreqToString(theApp.m_cpu_freq, theApp.m_taskbar_data));
+        temp.Format(_T("\r\n%s: %s"), CCommon::LoadText(IDS_CPU_FREQ), CCommon::FreqToString(theApp.m_cpu_freq.load(), theApp.m_taskbar_data));
         tip_info += temp;
     }
 
     if (!IsItemShow(TDI_GPU_USAGE) && theApp.m_gpu_usage >= 0)
     {
-        temp.Format(_T("\r\n%s: %d %%"), CCommon::LoadText(IDS_GPU_USAGE), theApp.m_gpu_usage);
+        temp.Format(_T("\r\n%s: %d %%"), CCommon::LoadText(IDS_GPU_USAGE), theApp.m_gpu_usage.load());
         tip_info += temp;
     }
 
@@ -695,29 +694,29 @@ CString CTaskBarDlg::GetMouseTipsInfo()
     {
         if (!IsItemShow(TDI_CPU_TEMP) && theApp.m_cpu_temperature > 0)
         {
-            temp.Format(_T("\r\n%s: %s"), CCommon::LoadText(IDS_CPU_TEMPERATURE), CCommon::TemperatureToString(theApp.m_cpu_temperature, theApp.m_taskbar_data));
+            temp.Format(_T("\r\n%s: %s"), CCommon::LoadText(IDS_CPU_TEMPERATURE), CCommon::TemperatureToString(theApp.m_cpu_temperature.load(), theApp.m_taskbar_data));
             tip_info += temp;
         }
         if (!IsItemShow(TDI_GPU_TEMP) && theApp.m_gpu_temperature > 0)
         {
-            temp.Format(_T("\r\n%s: %s"), CCommon::LoadText(IDS_GPU_TEMPERATURE), CCommon::TemperatureToString(theApp.m_gpu_temperature, theApp.m_taskbar_data));
+            temp.Format(_T("\r\n%s: %s"), CCommon::LoadText(IDS_GPU_TEMPERATURE), CCommon::TemperatureToString(theApp.m_gpu_temperature.load(), theApp.m_taskbar_data));
             tip_info += temp;
         }
         if (!IsItemShow(TDI_HDD_TEMP) && theApp.m_hdd_temperature > 0)
         {
-            temp.Format(_T("\r\n%s: %s"), CCommon::LoadText(IDS_HDD_TEMPERATURE), CCommon::TemperatureToString(theApp.m_hdd_temperature, theApp.m_taskbar_data));
+            temp.Format(_T("\r\n%s: %s"), CCommon::LoadText(IDS_HDD_TEMPERATURE), CCommon::TemperatureToString(theApp.m_hdd_temperature.load(), theApp.m_taskbar_data));
             tip_info += temp;
         }
         if (!IsItemShow(TDI_MAIN_BOARD_TEMP) && theApp.m_main_board_temperature > 0)
         {
-            temp.Format(_T("\r\n%s: %s"), CCommon::LoadText(IDS_MAINBOARD_TEMPERATURE), CCommon::TemperatureToString(theApp.m_main_board_temperature, theApp.m_taskbar_data));
+            temp.Format(_T("\r\n%s: %s"), CCommon::LoadText(IDS_MAINBOARD_TEMPERATURE), CCommon::TemperatureToString(theApp.m_main_board_temperature.load(), theApp.m_taskbar_data));
             tip_info += temp;
         }
     }
 #endif
     if (!IsItemShow(TDI_HDD_USAGE) && theApp.m_hdd_usage >= 0)
     {
-        temp.Format(_T("\r\n%s: %d %%"), CCommon::LoadText(IDS_HDD_USAGE), theApp.m_hdd_usage);
+        temp.Format(_T("\r\n%s: %d %%"), CCommon::LoadText(IDS_HDD_USAGE), theApp.m_hdd_usage.load());
         tip_info += temp;
     }
 
@@ -745,16 +744,24 @@ void CTaskBarDlg::ApplySettings()
 }
 
 void CTaskBarDlg::CalculateWindowSize()
+try
 {
+    // CWnd::GetDC returns a temporary MFC wrapper. Do not retain it across
+    // idle processing or DPI changes. Restore the font before releasing the DC.
+    CClientDC dc(this);
+    if (!m_font.GetSafeHandle()) return;
+    auto oldFont = dc.SelectObject(&m_font);
+    if (!oldFont) return;
     bool horizontal_arrange = theApp.m_taskbar_data.horizontal_arrange && m_taskbar_on_top_or_bottom;
     if (theApp.m_taskbar_data.display_item.IsEmpty() && theApp.m_taskbar_data.plugin_display_item.data().empty())
         theApp.m_taskbar_data.display_item.Add(TDI_UP);        //至少显示一项
 
-    m_item_widths.clear();
+    std::vector<ItemWidthInfo> rows;
+    std::map<CommonDisplayItem, CRect> rects;
+    int width{}, height{};
     //显示项目的宽度
     std::map<CommonDisplayItem, ItemWidth> item_widths;
 
-    m_pDC->SelectObject(&m_font);
     //计算标签和数值的宽度
     //const auto& item_map = theApp.m_taskbar_data.disp_str.GetAllItems();
     for (auto iter = theApp.m_plugins.AllDisplayItemsWithPlugins().begin(); iter != theApp.m_plugins.AllDisplayItemsWithPlugins().end(); ++iter)
@@ -764,6 +771,8 @@ void CTaskBarDlg::CalculateWindowSize()
             auto plugin = iter->PluginItem();
             if (plugin != nullptr && theApp.m_taskbar_data.plugin_display_item.Contains(plugin->GetItemId()))
             {
+                if (auto owner = theApp.m_plugins.GetPluginByItem(plugin); owner && owner->GetAPIVersion() >= 2)
+                    owner->OnExtenedInfo(ITMPlugin::EI_DRAW_TASKBAR_WND, L"1");
                 //标签宽度
                 int& label_width{ item_widths[*iter].label_width };
                 //数值宽度
@@ -771,23 +780,23 @@ void CTaskBarDlg::CalculateWindowSize()
                 if (plugin->IsCustomDraw())
                 {
                     label_width = 0;
-                    value_width = theApp.m_plugins.GetItemWidth(plugin, m_pDC);
+                    value_width = theApp.m_plugins.GetItemWidth(plugin, &dc);
                 }
                 else
                 {
                     CString lable_text = theApp.m_taskbar_data.disp_str.GetConst(plugin).c_str();
-                    label_width = m_pDC->GetTextExtent(lable_text).cx;
-                    value_width = m_pDC->GetTextExtent(plugin->GetItemValueSampleText()).cx;
+                    label_width = dc.GetTextExtent(lable_text).cx;
+                    value_width = dc.GetTextExtent(plugin->GetItemValueSampleText()).cx;
                 }
             }
         }
         else
         {
             //标签宽度
-            item_widths[*iter].label_width = m_pDC->GetTextExtent(theApp.m_taskbar_data.disp_str.GetConst(*iter).c_str()).cx;
+            item_widths[*iter].label_width = dc.GetTextExtent(theApp.m_taskbar_data.disp_str.GetConst(*iter).c_str()).cx;
             //数值宽度
             CString sample_str = iter->GetItemValueSampleText(false);
-            item_widths[*iter].value_width = m_pDC->GetTextExtent(sample_str).cx;
+            item_widths[*iter].value_width = dc.GetTextExtent(sample_str).cx;
         }
     }
 
@@ -798,39 +807,36 @@ void CTaskBarDlg::CalculateWindowSize()
         {
             ItemWidthInfo width_info = item;
             width_info.item_width = item_widths[item];
-            m_item_widths.push_back(width_info);
+            rows.push_back(width_info);
         }
     }
 
-    int item_count = static_cast<int>(m_item_widths.size());
-
-    auto last_window_width{ m_window_width };
-    auto last_window_height{ m_window_height };
+    int item_count = static_cast<int>(rows.size());
 
     //计算窗口总宽度/高度和矩形区域
     if (IsTasksbarOnTopOrBottom())  //任务栏在桌面的顶部或底部时
     {
         if (!horizontal_arrange)
-            m_window_height = TASKBAR_WND_HEIGHT;
+            height = TASKBAR_WND_HEIGHT;
         else
-            m_window_height = TASKBAR_WND_HEIGHT * 2 / 3;
+            height = TASKBAR_WND_HEIGHT * 2 / 3;
 
-        m_window_width = 0;
+        width = 0;
         if (theApp.m_taskbar_data.horizontal_arrange)   //水平排列时
         {
-            CRect item_rect{};
+            CRect item_rect{ 0, 0, 0, 0 };
             int index = 0;
-            for (auto iter = m_item_widths.begin(); iter != m_item_widths.end(); ++iter)
+            for (auto iter = rows.begin(); iter != rows.end(); ++iter)
             {
-                m_window_width += iter->item_width.TotalWidth();
+                width += iter->item_width.TotalWidth();
                 if (index > 0)
                     item_rect.MoveToX(item_rect.right + DPI(theApp.m_taskbar_data.item_space));
                 item_rect.right = item_rect.left + iter->item_width.TotalWidth();
-                item_rect.bottom = item_rect.top + m_window_height;
-                m_item_rects[*iter] = item_rect;
+                item_rect.bottom = item_rect.top + height;
+                rects[*iter] = item_rect;
                 index++;
             }
-            m_window_width += DPI(theApp.m_taskbar_data.item_space) * item_count;   //加上每个标签间的空隙
+            width += DPI(theApp.m_taskbar_data.item_space) * item_count;   //加上每个标签间的空隙
         }
         else        //非水平排列时，每两个一组排列
         {
@@ -838,16 +844,16 @@ void CTaskBarDlg::CalculateWindowSize()
             int item_space = DPI(theApp.m_taskbar_data.item_space);
 
             //计算两个一组时上下区域的垂直位置
-            int item_height = m_window_height / 2;
+            int item_height = height / 2;
             int y_pos_up = -DPI(theApp.m_taskbar_data.vertical_margin) / 2;
             int y_pos_down = y_pos_up + item_height + DPI(theApp.m_taskbar_data.vertical_margin);
 
             int width0 = 0;
             int max_width0 = 0;
             bool has_first_item = false;
-            auto first_iter = m_item_widths.end(); // 用于保存当前列第一个项目的迭代器，以便后续修正其宽度
+            auto first_iter = rows.end(); // 用于保存当前列第一个项目的迭代器，以便后续修正其宽度
 
-            for (auto iter = m_item_widths.begin(); iter != m_item_widths.end(); ++iter)
+            for (auto iter = rows.begin(); iter != rows.end(); ++iter)
             {
                 if (iter->IsDoubleLineExclusive())
                 {
@@ -855,7 +861,7 @@ void CTaskBarDlg::CalculateWindowSize()
                     if (has_first_item)
                     {
                         int col_width = max_width0; // 占两行时，宽度使用 MaxWidth()
-                        m_item_rects[*first_iter].SetRect(current_x, 0, current_x + col_width, m_window_height);
+                        rects[*first_iter].SetRect(current_x, 0, current_x + col_width, height);
                         first_iter->is_double_line = true;
 
                         current_x += col_width + item_space;
@@ -864,7 +870,7 @@ void CTaskBarDlg::CalculateWindowSize()
 
                     // 处理当前的独占双行项目，单独成列，占两行
                     int col_width = iter->item_width.MaxWidth();
-                    m_item_rects[*iter].SetRect(current_x, 0, current_x + col_width, m_window_height);
+                    rects[*iter].SetRect(current_x, 0, current_x + col_width, height);
                     iter->is_double_line = true;
 
                     current_x += col_width + item_space;
@@ -880,7 +886,7 @@ void CTaskBarDlg::CalculateWindowSize()
 
                         first_iter = iter;
                         // 暂时设置 rect，right 边界会在配对成功或循环结束时根据列最大宽度进行修正
-                        m_item_rects[*iter].SetRect(current_x, y_pos_up, current_x + width0, y_pos_up + item_height);
+                        rects[*iter].SetRect(current_x, y_pos_up, current_x + width0, y_pos_up + item_height);
 
                         has_first_item = true;
                     }
@@ -890,10 +896,10 @@ void CTaskBarDlg::CalculateWindowSize()
                         int col_width = max(width0, iter->item_width.TotalWidth());
 
                         // 修正第一个项目的右边界，确保同一列的两个项目宽度一致
-                        m_item_rects[*first_iter].right = current_x + col_width;
+                        rects[*first_iter].right = current_x + col_width;
 
                         // 设置第二个项目的矩形区域
-                        m_item_rects[*iter].SetRect(current_x, y_pos_down, current_x + col_width, y_pos_down + item_height);
+                        rects[*iter].SetRect(current_x, y_pos_down, current_x + col_width, y_pos_down + item_height);
 
                         current_x += col_width + item_space;
                         has_first_item = false;
@@ -905,53 +911,63 @@ void CTaskBarDlg::CalculateWindowSize()
             if (has_first_item)
             {
                 int col_width = max_width0; // 占两行时，宽度使用 MaxWidth()
-                m_item_rects[*first_iter].SetRect(current_x, 0, current_x + col_width, m_window_height);
+                rects[*first_iter].SetRect(current_x, 0, current_x + col_width, height);
                 first_iter->is_double_line = true;
 
                 current_x += col_width + item_space;
             }
 
             // 保存总宽度
-            m_window_width = current_x;
+            width = current_x;
         }
     }
     else        //任务栏在桌面两侧时
     {
-        m_window_width = 0;
-        m_window_height = 0;
-        CRect item_rect;
-        for (auto iter = m_item_widths.begin(); iter != m_item_widths.end(); ++iter)
+        const auto space = TaskbarSpace();
+        const int inset = max(1, DPI(1));
+        for (const auto& row : rows) width = max(width, row.item_width.TotalWidth());
+        width = min(width, max(1, static_cast<int>(space.cx) - 2 * inset));
+
+        // Align the values against one common edge. With a narrow vertical
+        // taskbar, use spare label whitespace before switching to two lines.
+        const int line = TASKBAR_WND_HEIGHT / 2;
+        int content = 0;
+        for (auto& row : rows)
         {
-            //所有标签中最大的宽度即为窗口宽度
-            if (m_window_width < iter->item_width.TotalWidth())
-                m_window_width = iter->item_width.TotalWidth();
-
-            int item_height = TASKBAR_WND_HEIGHT / 2;
-            if (iter->IsDoubleLineExclusive())
-                item_height = TASKBAR_WND_HEIGHT;
-
-            //计算矩形区域
-            item_rect.top = m_window_height;
-            item_rect.bottom = item_rect.top + item_height;
-            int item_width = min(m_window_width, m_rcTaskbar.Width() - DPI(2));
-            item_rect.left = 0;
-            item_rect.right = item_rect.left + item_width;
-            m_item_rects[*iter] = item_rect;
-
-            m_window_height += item_height;
-            m_window_height += DPI(theApp.m_taskbar_data.item_space);
+            auto& item = row.item_width;
+            if (item.label_width && item.TotalWidth() > width)
+            {
+                CString label = theApp.m_taskbar_data.disp_str.GetConst(row).c_str();
+                label.TrimRight();
+                const int ink = dc.GetTextExtent(label).cx;
+                if (ink + item.value_width <= width)
+                    item.label_width = width - item.value_width;
+                else
+                    row.is_double_line = true;
+            }
+            content += (row.is_double_line || row.IsDoubleLineExclusive()) ? TASKBAR_WND_HEIGHT : line;
+        }
+        const int gap = item_count == 0 ? 0 : std::clamp(DPI(theApp.m_taskbar_data.item_space),
+            0, max(0, (static_cast<int>(space.cy) - 1 - content) / item_count));
+        for (const auto& row : rows)
+        {
+            const int rowHeight = (row.is_double_line || row.IsDoubleLineExclusive()) ? TASKBAR_WND_HEIGHT : line;
+            rects[row].SetRect(0, height, width, height + rowHeight);
+            height += rowHeight + gap;
         }
     }
-
-    // 如果窗口尺寸发生变化，则重新调整任务栏窗口位置
-    if (last_window_width != m_window_width || last_window_height != m_window_height) {
-        WidthChanged();
-    }
-
-    m_rect.right = m_rect.left + m_window_width;
-    m_rect.bottom = m_rect.top + m_window_height;
-
+    dc.SelectObject(oldFont);
+    m_item_widths.swap(rows);
+    m_item_rects.swap(rects);
+    if (width != m_window_width || height != m_window_height) WidthChanged();
+    m_window_width = width;
+    m_window_height = height;
+    m_rect.right = m_rect.left + width;
+    m_rect.bottom = m_rect.top + height;
 }
+catch (CResourceException* ex) { ex->Delete(); }
+catch (CMemoryException* ex) { ex->Delete(); }
+catch (const std::bad_alloc&) {} // retain the last complete layout
 
 void CTaskBarDlg::SetToolTipsTopMost()
 {
@@ -1005,8 +1021,6 @@ BOOL CTaskBarDlg::OnInitDialog()
     //设置隐藏任务栏图标
     ModifyStyleEx(0, WS_EX_TOOLWINDOW);
 
-    m_pDC = GetDC();
-
     m_hTaskbar = FindTaskbarHandle(m_is_secondary_display); //查找任务栏的句柄
     ::GetWindowRect(m_hTaskbar, m_rcTaskbar);   //获得任务栏的矩形区域
 
@@ -1032,7 +1046,6 @@ BOOL CTaskBarDlg::OnInitDialog()
 
     //设置字体
     SetTextFont();
-    m_pDC->SelectObject(&m_font);
 
     CheckTaskbarOnTopOrBottom();
     CalculateWindowSize();
@@ -1311,8 +1324,11 @@ void CTaskBarDlg::OnPaint()
     {
         ShowInfo(&dc);
     }
+    catch (CMemoryException* ex) { ex->Delete(); }
+    catch (const std::bad_alloc&) {} // retry on next paint without changing the renderer
     catch (CD3D10Exception1& ex)
     {
+        if (ex.GetHResult() == E_OUTOFMEMORY) return;
         DrawCommonHelper::DefaultD2DDrawCommonExceptionHandler{ex}(
             [p_window_support_wrapper = &this->m_taskbar_draw_common_window_support](CHResultException& ex)
             {
@@ -1324,6 +1340,7 @@ void CTaskBarDlg::OnPaint()
     }
     catch (CD2D1Exception& ex)
     {
+        if (ex.GetHResult() == E_OUTOFMEMORY) return;
         DrawCommonHelper::DefaultD2DDrawCommonExceptionHandler{ex}(
             [p_device_context_support_wrapper = &this->m_d2d1_device_context_support](CHResultException& ex)
             {
@@ -1335,6 +1352,7 @@ void CTaskBarDlg::OnPaint()
     }
     catch (CDCompositionException& ex)
     {
+        if (ex.GetHResult() == E_OUTOFMEMORY) return;
         DrawCommonHelper::DefaultD2DDrawCommonExceptionHandler{ex}(
             [p_device_context_support_wrapper = &this->m_d2d1_device_context_support](CHResultException& ex)
             {
@@ -1344,6 +1362,7 @@ void CTaskBarDlg::OnPaint()
     }
     catch (CHResultException& ex)
     {
+        if (ex.GetHResult() == E_OUTOFMEMORY) return;
         DrawCommonHelper::DefaultD2DDrawCommonExceptionHandler{ex}();
     }
     catch (std::runtime_error& ex)
@@ -1359,10 +1378,12 @@ void CTaskBarDlg::OnPaint()
 
 void CTaskBarDlg::AddHisToList(CommonDisplayItem item_type, int current_usage_percent)
 {
+    const int width = m_item_rects[item_type].Width();
+    if (width <= 0) return;
     int& data_count{ m_history_data_count[item_type] };
     std::list<int>& list = m_map_history_data[item_type];
     //将数累加到加链表的头部，直到添加的数据数量达到TASKBAR_GRAPH_STEP的倍数时计算平均数
-    if (data_count % TASKBAR_GRAPH_STEP == 0)
+    if (list.empty() || data_count == 0)
     {
         //计算前面累加的TASKBAR_GRAPH_STEP个数据的平均数
         if (!list.empty())
@@ -1375,13 +1396,13 @@ void CTaskBarDlg::AddHisToList(CommonDisplayItem item_type, int current_usage_pe
         //数累加到加链表的头部
         list.front() += current_usage_percent;
     }
-    size_t graph_max_length = m_item_rects[item_type].Width();
+    const size_t graph_max_length = static_cast<size_t>(width);
     //判断是否超过最大长度，如果超过，将链表尾部数据移除
-    if (list.size() > graph_max_length)
+    while (list.size() > graph_max_length)
     {
         list.pop_back();
     }
-    data_count++;
+    data_count = (data_count + 1) % TASKBAR_GRAPH_STEP;
 }
 
 int CTaskBarDlg::CalculateNetspeedPercent(unsigned __int64 net_speed)

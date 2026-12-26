@@ -16,7 +16,7 @@ public:
     const std::vector<CString>& GetDiskNames() const { return m_diskNames; }
 
     //根据名称查找一个硬盘的序号
-    int FindDiskIndex(const std::wstring diskName);
+    int FindDiskIndex(const std::wstring& diskName);
 
     // 检查磁盘监控是否可用
     bool IsAvailable() const { return m_isAvailable; }
@@ -29,6 +29,7 @@ private:
     int CalculateUtilization(double idleTime) const;
 
 private:
+    ULONGLONG m_retry_names{};
     bool m_isAvailable{ false };
     std::vector<CString> m_diskNames;  // 磁盘名称列表，按PDH返回顺序
 };

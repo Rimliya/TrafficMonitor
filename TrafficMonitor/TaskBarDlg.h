@@ -86,6 +86,7 @@ protected:
     virtual void ResetTaskbarPos() = 0;
     virtual void CheckTaskbarOnTopOrBottom() = 0;		//检查任务栏是否在屏幕的顶部或底部，并将结果保存在m_taskbar_on_top_or_bottom中
     virtual HWND GetParentHwnd() = 0;
+    virtual CSize TaskbarSpace() const { return m_rcTaskbar.Size(); }
 
     virtual void DoDataExchange(CDataExchange* pDX);    // DDX/DDV 支持
 
@@ -153,8 +154,6 @@ protected:
     UINT m_taskbar_dpi{};//TaskBarDlg自身专用dpi
 
     CFont m_font;			//字体
-
-    CDC* m_pDC{};		//窗口的DC，用来计算窗口的宽度
 
     //查找任务栏的句柄
     //is_scendary_display：找到的是否为副显示器的任务栏

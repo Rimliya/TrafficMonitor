@@ -1,5 +1,7 @@
 **简体中文 | [English](./README_en-us.md)**
 
+> **本分支提供低内存修复及 LibreHardwareMonitorLib 0.9.6 完整版。** 可直接读取原硬件监控配置。请先看[版本选择、配置迁移与构建说明](docs/Hardware-monitoring.md)。下方下载链接和有关停止维护标准版的说明来自上游。
+
 [![Badge](https://img.shields.io/badge/link-996.icu-%23FF4D5B.svg?style=flat-square)](https://996.icu/#/en_US)
 [![LICENSE](https://img.shields.io/badge/license-Anti%20996-blue.svg?style=flat-square)](https://github.com/996icu/996.ICU/blob/master/LICENSE)
 [![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/zhongyang219/TrafficMonitor/main.yml?branch=master&label=Release%20CI&logo=github&style=flat-square)](https://github.com/zhongyang219/TrafficMonitor/actions?query=workflow:"Release+CI")

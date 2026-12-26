@@ -388,13 +388,14 @@ BOOL CGeneralSettingsDlg::OnInitDialog()
     m_monitor_time_span_ori = m_data.monitor_time_span;
     m_update_source_ori = m_data.update_source;
 
+    CSingleLock sync(&theApp.m_monitor_lock, TRUE);
     if (CTrafficMonitorDlg::Instance()->IsGetDiskUsageByPdh())
     {
         const auto& disk_names = CTrafficMonitorDlg::Instance()->GetPdhDiskUsageHelper().GetDiskNames();
         for (const auto& hdd_name : disk_names)
             m_hard_disk_combo.AddString(hdd_name);
         int cur_index = m_hard_disk_combo.FindString(-1, m_data.hard_disk_name.c_str());
-        m_hard_disk_combo.SetCurSel(cur_index);
+        m_hard_disk_combo.SetCurSel(cur_index >= 0 ? cur_index : m_hard_disk_combo.FindStringExact(-1, L"_Total"));
     }
 #ifndef WITHOUT_TEMPERATURE
     //初始化硬件监控Check box
@@ -403,27 +404,24 @@ BOOL CGeneralSettingsDlg::OnInitDialog()
     CheckDlgButton(IDC_HDD_CHECK, m_data.IsHardwareEnable(HI_HDD));
     CheckDlgButton(IDC_MBD_CHECK, m_data.IsHardwareEnable(HI_MBD));
 
-    if (theApp.m_pMonitor != nullptr)
+    m_select_cpu_combo.AddString(CCommon::LoadText(IDS_AVREAGE_TEMPERATURE));
+    const auto& data = theApp.m_sensors.data;
+    for (uint32_t i = 0; i < data.count; ++i)
     {
-        CSingleLock sync(&theApp.m_minitor_lib_critical, TRUE);
-        //初始化选择硬盘下拉列表
-        if (!CTrafficMonitorDlg::Instance()->IsGetDiskUsageByPdh())
-        {
-            for (const auto& hdd_item : theApp.m_pMonitor->AllHDDTemperature())
-                m_hard_disk_combo.AddString(hdd_item.first.c_str());
-            int cur_index = m_hard_disk_combo.FindString(-1, m_data.hard_disk_name.c_str());
-            m_hard_disk_combo.SetCurSel(cur_index);
-        }
-        //初始化选择CPU下拉列表
-        m_select_cpu_combo.AddString(CCommon::LoadText(IDS_AVREAGE_TEMPERATURE));
-        for (const auto& cpu_item : theApp.m_pMonitor->AllCpuTemperature())
-            m_select_cpu_combo.AddString(cpu_item.first.c_str());
-        int cur_index = m_select_cpu_combo.FindString(-1, m_data.cpu_core_name.c_str());
-        if (cur_index < 0)
-            cur_index = 0;
-        m_select_cpu_combo.SetCurSel(cur_index);
+        const auto& item = data.entries[i];
+        if (item.kind == HI_CPU) m_select_cpu_combo.AddString(item.name);
+        if (item.kind == HI_HDD && !CTrafficMonitorDlg::Instance()->IsGetDiskUsageByPdh())
+            m_hard_disk_combo.AddString(item.name);
     }
+    if (!CTrafficMonitorDlg::Instance()->IsGetDiskUsageByPdh())
+    {
+        int disk = m_hard_disk_combo.FindStringExact(-1, m_data.hard_disk_name.c_str());
+        m_hard_disk_combo.SetCurSel(disk < 0 ? 0 : disk);
+    }
+    int selected = m_select_cpu_combo.FindStringExact(-1, m_data.cpu_core_name.c_str());
+    m_select_cpu_combo.SetCurSel(selected < 0 && m_select_cpu_combo.GetCount() > 1 ? 1 : (std::max)(0, selected));
 #endif
+    sync.Unlock();
 
     //不含温度监控的版本，禁用温度相关的控件
 #ifdef WITHOUT_TEMPERATURE

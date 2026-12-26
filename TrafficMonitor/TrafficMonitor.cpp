@@ -620,21 +620,6 @@ UINT CTrafficMonitorApp::CheckUpdateThreadFunc(LPVOID lpParam)
     return 0;
 }
 
-UINT CTrafficMonitorApp::InitOpenHardwareMonitorLibThreadFunc(LPVOID lpParam)
-{
-#ifndef WITHOUT_TEMPERATURE
-    CSingleLock sync(&theApp.m_minitor_lib_critical, TRUE);
-    theApp.m_pMonitor = OpenHardwareMonitorApi::CreateInstance();
-    if (theApp.m_pMonitor == nullptr)
-    {
-        AfxMessageBox(OpenHardwareMonitorApi::GetErrorMessage().c_str(), MB_ICONERROR | MB_OK);
-    }
-    //设置硬件监控的启用状态
-    theApp.UpdateOpenHardwareMonitorEnableState();
-#endif
-    return 0;
-}
-
 bool  CTrafficMonitorApp::SetAutoRun(bool auto_run, bool task_scheduler)
 {
     if (task_scheduler)
@@ -1070,8 +1055,8 @@ BOOL CTrafficMonitorApp::InitInstance()
     }
 
 #ifndef WITHOUT_TEMPERATURE
-    //检测是否安装.net framework 4.5
-    if (!CWindowsSettingHelper::IsDotNetFramework4Point5Installed())
+    //检测是否安装.net framework 4.7.2
+    if (!CWindowsSettingHelper::HasSensorRuntime())
     {
         if (theApp.m_show_dot_net_notinstalled_tip)
         {
@@ -1080,16 +1065,6 @@ BOOL CTrafficMonitorApp::InitInstance()
                 theApp.m_show_dot_net_notinstalled_tip = false;
                 SaveConfig();
             }
-        }
-    }
-    else
-    {
-        //如果没有开启任何一项的硬件监控，则不初始化OpenHardwareMonitor
-        if (theApp.m_general_data.IsHardwareEnable(HI_CPU) || theApp.m_general_data.IsHardwareEnable(HI_GPU)
-            || theApp.m_general_data.IsHardwareEnable(HI_HDD) || theApp.m_general_data.IsHardwareEnable(HI_MBD))
-        {
-            //启动初始化OpenHardwareMonitor的线程。由于OpenHardwareMonitor初始化需要一定的时间，为了防止启动时程序卡顿，将其放到后台线程中处理
-            InitOpenHardwareLibInThread();
         }
     }
 #endif
@@ -1133,28 +1108,6 @@ BOOL CTrafficMonitorApp::InitInstance()
     // 由于对话框已关闭，所以将返回 FALSE 以便退出应用程序，
     //  而不是启动应用程序的消息泵。
     return FALSE;
-}
-
-void CTrafficMonitorApp::InitOpenHardwareLibInThread()
-{
-#ifndef WITHOUT_TEMPERATURE
-    AfxBeginThread(InitOpenHardwareMonitorLibThreadFunc, NULL);
-#endif
-}
-
-
-void CTrafficMonitorApp::UpdateOpenHardwareMonitorEnableState()
-{
-#ifndef WITHOUT_TEMPERATURE
-    if (m_pMonitor != nullptr)
-    {
-        CSingleLock sync(&theApp.m_minitor_lib_critical, TRUE);
-        m_pMonitor->SetCpuEnable(m_general_data.IsHardwareEnable(HI_CPU));
-        m_pMonitor->SetGpuEnable(m_general_data.IsHardwareEnable(HI_GPU));
-        m_pMonitor->SetHddEnable(m_general_data.IsHardwareEnable(HI_HDD));
-        m_pMonitor->SetMainboardEnable(m_general_data.IsHardwareEnable(HI_MBD));
-    }
-#endif
 }
 
 //void CTrafficMonitorApp::UpdateTaskbarWndMenu()

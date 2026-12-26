@@ -10,6 +10,7 @@
 #include "PluginManager.h"
 #include "Common.h"
 #include "TrafficMonitor.h"
+#include "HardwareItems.h"
 
 #define PLUGIN_UNSUPPORT_VERSION 0      //不被支持的插件版本
 
@@ -21,7 +22,7 @@ CPluginManager::~CPluginManager()
 {
     //卸载插件
     for (const auto& m : m_modules)
-        FreeLibrary(m.plugin_module);
+        if (m.plugin_module) FreeLibrary(m.plugin_module);
 }
 
 static wstring WcharArrayToWString(const wchar_t* str)
@@ -39,6 +40,31 @@ void CPluginManager::LoadPlugins()
     plugin_dir = CCommon::GetModuleDir() + L"plugins";
     vector<wstring> plugin_files;
     CCommon::GetFiles((plugin_dir + L"\\*.dll").c_str(), plugin_files);		//获取Plugins目录下所有的dll文件的文件名
+#ifndef WITHOUT_TEMPERATURE
+    // Keep the original slot and the spelling in plugin_disabled. A fresh
+    // portable install may have the INI and other plugins but no legacy DLL.
+    std::wstring hardwareName = L"\\HardwareMonitor.dll";
+    for (const auto& name : theApp.m_cfg_data.plugin_disabled.data())
+    {
+        if (_wcsicmp(name.c_str(), L"HardwareMonitor.dll") == 0)
+        {
+            hardwareName = L"\\" + name;
+            break;
+        }
+    }
+    auto legacy = std::find_if(plugin_files.begin(), plugin_files.end(), [&](const auto& file) {
+        return _wcsicmp(file.c_str(), hardwareName.c_str()) == 0;
+    });
+    if (legacy != plugin_files.end())
+        *legacy = hardwareName;
+    else
+    {
+        auto position = std::find_if(plugin_files.begin(), plugin_files.end(), [&](const auto& file) {
+            return _wcsicmp(file.c_str(), hardwareName.c_str()) > 0;
+        });
+        plugin_files.insert(position, hardwareName);
+    }
+#endif
     for (const auto& file : plugin_files)
     {
         //插件信息
@@ -56,26 +82,33 @@ void CPluginManager::LoadPlugins()
             plugin_info.state = PluginState::PS_DISABLE;
             continue;
         }
-        //载入dll
-        plugin_info.plugin_module = LoadLibrary(plugin_info.file_path.c_str());
-        if (plugin_info.plugin_module == NULL)
+#ifndef WITHOUT_TEMPERATURE
+        if (_wcsicmp(file_name.c_str(), L"HardwareMonitor.dll") == 0)
+            plugin_info.plugin = HardwareItems::Instance();
+        else
+#endif
         {
-            plugin_info.state = PluginState::PS_MUDULE_LOAD_FAILED;
-            plugin_info.error_code = GetLastError();
-            continue;
+            //载入dll
+            plugin_info.plugin_module = LoadLibrary(plugin_info.file_path.c_str());
+            if (plugin_info.plugin_module == NULL)
+            {
+                plugin_info.state = PluginState::PS_MUDULE_LOAD_FAILED;
+                plugin_info.error_code = GetLastError();
+                continue;
+            }
+            // hook插件导入的User32.dll下的DrawText系列函数
+            ReplacePluginDrawTextFunction(plugin_info.plugin_module);
+            //获取函数的入口地址
+            pfTMPluginGetInstance TMPluginGetInstance = (pfTMPluginGetInstance)::GetProcAddress(plugin_info.plugin_module, "TMPluginGetInstance");
+            if (TMPluginGetInstance == NULL)
+            {
+                plugin_info.state = PluginState::PS_FUNCTION_GET_FAILED;
+                plugin_info.error_code = GetLastError();
+                continue;
+            }
+            //创建插件对象
+            plugin_info.plugin = TMPluginGetInstance();
         }
-        // hook插件导入的User32.dll下的DrawText系列函数
-        ReplacePluginDrawTextFunction(plugin_info.plugin_module);
-        //获取函数的入口地址
-        pfTMPluginGetInstance TMPluginGetInstance = (pfTMPluginGetInstance)::GetProcAddress(plugin_info.plugin_module, "TMPluginGetInstance");
-        if (TMPluginGetInstance == NULL)
-        {
-            plugin_info.state = PluginState::PS_FUNCTION_GET_FAILED;
-            plugin_info.error_code = GetLastError();
-            continue;
-        }
-        //创建插件对象
-        plugin_info.plugin = TMPluginGetInstance();
         if (plugin_info.plugin == nullptr)
             continue;
         //检查插件版本

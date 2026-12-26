@@ -43,6 +43,20 @@ void CTaskbarDefaultStyle::LoadConfig()
             ini.LoadTaskbarWndColors(L"taskbar_default_style", (key_name + L"text_color").c_str(), m_default_style[i].text_colors, str_default_text_color);
             specify_each_item_color_default = true;
         }
+        else if (i == 4)
+        {
+            // Opt-in high contrast colors. Keep the original four slots, order,
+            // labels, fonts and the shell-specific placement logic unchanged.
+            const auto pair = std::to_wstring(RGB(255, 227, 56)) + L"," + std::to_wstring(RGB(244, 246, 247)) + L",";
+            std::wstring colors;
+            for (size_t n = 0; n < theApp.m_plugins.AllDisplayItemsWithPlugins().size(); ++n)
+                colors += pair;
+            ini.LoadTaskbarWndColors(L"taskbar_default_style", (key_name + L"text_color").c_str(), m_default_style[i].text_colors, colors.c_str());
+            default_back_color = RGB(16, 22, 29);
+            default_transparent_color = 0;
+            default_status_bar_color = RGB(56, 67, 77);
+            specify_each_item_color_default = true;
+        }
         else
         {
             ini.LoadTaskbarWndColors(L"taskbar_default_style", (key_name + L"text_color").c_str(), m_default_style[i].text_colors, default_text_color);

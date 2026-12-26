@@ -64,7 +64,7 @@ int CCPUUsage::GetCpuUsageByGetSystemTimes()
     FILETIME idleTime;
     FILETIME kernelTime;
     FILETIME userTime;
-    GetSystemTimes(&idleTime, &kernelTime, &userTime);
+    if (!GetSystemTimes(&idleTime, &kernelTime, &userTime)) return -1;
 
     __int64 idle = CCommon::CompareFileTime2(m_preidleTime, idleTime);
     __int64 kernel = CCommon::CompareFileTime2(m_prekernelTime, kernelTime);

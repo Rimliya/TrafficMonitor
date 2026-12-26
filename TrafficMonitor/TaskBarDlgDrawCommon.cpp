@@ -1877,7 +1877,10 @@ CTaskBarDlgDrawBuffer::~CTaskBarDlgDrawBuffer()
         if (state == 0)
         {
             auto error_code = ::GetLastError();
-            theApp.m_taskbar_data.update_layered_window_error_code = error_code;
+            // Temporary allocation failures must not permanently change the user's renderer.
+            if (error_code != ERROR_NOT_ENOUGH_MEMORY && error_code != ERROR_OUTOFMEMORY &&
+                error_code != ERROR_COMMITMENT_LIMIT && error_code != ERROR_NO_SYSTEM_RESOURCES)
+                theApp.m_taskbar_data.update_layered_window_error_code = error_code;
         }
         RECT empty_rect{};
         m_p_gdi_surface->ReleaseDC(&empty_rect);

@@ -153,6 +153,10 @@ private:
     bool m_is_png{};
     Gdiplus::Image* m_background_png_s{};
     Gdiplus::Image* m_background_png_l{};
+    // Only the currently displayed PNG size needs a backing store.
+    CImage m_surface;
+    std::vector<RGBQUAD> m_background_pixels;
+    const Gdiplus::Image* m_cached_background{};
     int m_alpha{ 255 };     //不透明度，仅当背景为png时有效
     SkinSettingData m_setting_data;
     bool m_is_error{ false };

@@ -1,5 +1,6 @@
 ﻿#include "stdafx.h"
 #include "AdapterCommon.h"
+#include <memory>
 
 
 CAdapterCommon::CAdapterCommon()
@@ -11,49 +12,44 @@ CAdapterCommon::~CAdapterCommon()
 {
 }
 
-void CAdapterCommon::GetAdapterInfo(vector<NetWorkConection>& adapters)
+bool CAdapterCommon::GetAdapterInfo(vector<NetWorkConection>& adapters)
 {
-	adapters.clear();
-	PIP_ADAPTER_INFO pIpAdapterInfo = (PIP_ADAPTER_INFO)new BYTE[sizeof(IP_ADAPTER_INFO)];		//PIP_ADAPTER_INFO结构体指针存储本机网卡信息
-	unsigned long stSize = sizeof(IP_ADAPTER_INFO);		//得到结构体大小,用于GetAdaptersInfo参数
-	int nRel = GetAdaptersInfo(pIpAdapterInfo, &stSize);	//调用GetAdaptersInfo函数,填充pIpAdapterInfo指针变量;其中stSize参数既是一个输入量也是一个输出量
+    // The adapter list can change between the size probe and the actual read.
+    // Limit retries, release storage on every exit and keep the caller's previous list on failure.
+    std::unique_ptr<BYTE[]> buffer;
+    ULONG capacity = 0;
+    for (int attempt = 0; attempt < 4; ++attempt)
+    {
+        ULONG bytes = capacity;
+        auto head = reinterpret_cast<PIP_ADAPTER_INFO>(buffer.get());
+        const auto result = GetAdaptersInfo(head, &bytes);
+        if (result == ERROR_BUFFER_OVERFLOW && bytes > capacity && bytes <= 16 * 1024 * 1024)
+        {
+            buffer.reset(new (std::nothrow) BYTE[bytes]);
+            if (!buffer) return false;
+            capacity = bytes;
+            continue;
+        }
+        if (result != ERROR_SUCCESS && result != ERROR_NO_DATA) return false;
 
-	if (ERROR_BUFFER_OVERFLOW == nRel)
-	{
-		//如果函数返回的是ERROR_BUFFER_OVERFLOW
-		//则说明GetAdaptersInfo参数传递的内存空间不够,同时其传出stSize,表示需要的空间大小
-		//这也是说明为什么stSize既是一个输入量也是一个输出量
-		delete[] (BYTE*)pIpAdapterInfo;	//释放原来的内存空间
-		pIpAdapterInfo = (PIP_ADAPTER_INFO)new BYTE[stSize];	//重新申请内存空间用来存储所有网卡信息
-		nRel = GetAdaptersInfo(pIpAdapterInfo, &stSize);		//再次调用GetAdaptersInfo函数,填充pIpAdapterInfo指针变量
-	}
-
-	PIP_ADAPTER_INFO pIpAdapterInfoHead = pIpAdapterInfo;	//保存pIpAdapterInfo链表中第一个元素的地址
-	if (ERROR_SUCCESS == nRel)
-	{
-		while (pIpAdapterInfo)
-		{
-			NetWorkConection connection;
-			connection.description = pIpAdapterInfo->Description;
-			connection.ip_address = CCommon::StrToUnicode(pIpAdapterInfo->IpAddressList.IpAddress.String);
-			connection.subnet_mask = CCommon::StrToUnicode(pIpAdapterInfo->IpAddressList.IpMask.String);
-			connection.default_gateway = CCommon::StrToUnicode(pIpAdapterInfo->GatewayList.IpAddress.String);
-
-			adapters.push_back(connection);
-			pIpAdapterInfo = pIpAdapterInfo->Next;
-		}
-	}
-	//释放内存空间
-	if (pIpAdapterInfoHead)
-	{
-		delete[] (BYTE*)pIpAdapterInfoHead;
-	}
-	if (adapters.empty())
-	{
-		NetWorkConection connection{};
-		connection.description = CCommon::UnicodeToStr(CCommon::LoadText(L"<", IDS_NO_CONNECTION, L">"));
-		adapters.push_back(connection);
-	}
+        vector<NetWorkConection> next;
+        if (result == ERROR_SUCCESS)
+        {
+            for (auto adapter = head; adapter; adapter = adapter->Next)
+            {
+                auto& connection = next.emplace_back();
+                connection.description = adapter->Description;
+                connection.ip_address = CCommon::StrToUnicode(adapter->IpAddressList.IpAddress.String);
+                connection.subnet_mask = CCommon::StrToUnicode(adapter->IpAddressList.IpMask.String);
+                connection.default_gateway = CCommon::StrToUnicode(adapter->GatewayList.IpAddress.String);
+            }
+        }
+        if (next.empty())
+            next.emplace_back().description = CCommon::UnicodeToStr(CCommon::LoadText(L"<", IDS_NO_CONNECTION, L">"));
+        adapters.swap(next);
+        return true;
+    }
+    return false;
 }
 
 void CAdapterCommon::RefreshIpAddress(vector<NetWorkConection>& adapters)
@@ -85,13 +81,15 @@ void CAdapterCommon::GetIfTableInfo(vector<NetWorkConection>& adapters, MIB_IFTA
 		index = FindConnectionInIfTable(adapters[i].description, pIfTable);
 		if (index == -1)		//如果使用精确匹配的方式没有找到，则采用模糊匹配的方式再查找一次
 			index = FindConnectionInIfTableFuzzy(adapters[i].description, pIfTable);
-		//if (index != -1)
-		//{
+		if (index < 0 || static_cast<DWORD>(index) >= pIfTable->dwNumEntries)
+		{
+			adapters[i].index = -1;
+			continue;
+		}
 		adapters[i].index = index;
 		adapters[i].in_bytes = pIfTable->table[index].dwInOctets;
 		adapters[i].out_bytes = pIfTable->table[index].dwOutOctets;
 		adapters[i].description_2 = (const char*)pIfTable->table[index].bDescr;
-		//}
 	}
 }
 
@@ -148,7 +146,7 @@ int CAdapterCommon::FindConnectionInIfTableFuzzy(string connection, MIB_IFTABLE*
 	}
 	//如果还是没有找到，则使用字符串匹配算法查找
 	double max_degree{};
-	int best_index{};
+	int best_index{ -1 };
 	for (size_t i{}; i < pIfTable->dwNumEntries; i++)
 	{
 		string descr = (const char*)pIfTable->table[i].bDescr;

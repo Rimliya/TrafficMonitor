@@ -94,6 +94,9 @@ bool CSkinFile::Load(const wstring& skin_name)
     CFilePathHelper file_path_helper{ file_path };
     wstring ext = file_path_helper.GetFileExtension();
     m_is_error = false;
+    m_cached_background = nullptr;
+    m_surface.Destroy();
+    std::vector<RGBQUAD>().swap(m_background_pixels);
     if (ext == L"ini")
     {
         LoadFromIni(file_path);
@@ -565,40 +568,54 @@ void CSkinFile::DrawInfo(CDC* pDC, bool show_more_info)
     //如果是PNG格式背景，使用UpdateLayeredWindow函数以支持透明背景，显示项目使用GDI+绘制
     if (IsPNG())
     {
-        HDC hdcMemory = CreateCompatibleDC(pDC->GetSafeHdc());
-        HBITMAP hBitMap = CreateCompatibleBitmap(pDC->GetSafeHdc(), rect.Width(), rect.Height());
-        SelectObject(hdcMemory, hBitMap);
+        const int width = rect.Width(), height = rect.Height();
+        if (width <= 0 || height <= 0 || width > 16 * 1024 * 1024 / height) return;
+        const size_t count = static_cast<size_t>(width) * height;
+        auto background = show_more_info ? m_background_png_l : m_background_png_s;
+        if (!background || !background->GetWidth() || !background->GetHeight()) return;
+        if (m_surface.IsNull() || width != m_surface.GetWidth() || height != m_surface.GetHeight())
+        {
+            m_cached_background = nullptr;
+            m_surface.Destroy();
+            if (!m_surface.Create(width, -height, 32)) return;
+        }
+        // A top-down DIB exposes the same BGRA pixels that UpdateLayeredWindow
+        // consumes. The temporary DC releases the bitmap even if a plugin throws.
+        CDC memory;
+        if (!memory.CreateCompatibleDC(pDC)) return;
+        HDC hdcMemory = memory.GetSafeHdc();
+        if (!::SelectObject(hdcMemory, static_cast<HBITMAP>(m_surface))) return;
+        auto pixels = static_cast<RGBQUAD*>(m_surface.GetBits());
+        if (!pixels || m_surface.GetPitch() != width * sizeof(RGBQUAD)) return;
+        CDrawCommonEx drawer(&memory);
+        auto graphics = drawer.GetGraphics();
+        if (!graphics || graphics->GetLastStatus() != Gdiplus::Ok) return;
+        if (m_cached_background != background)
+        {
+            // Rasterize once per skin, size or mode. Start transparent on switches.
+            std::fill_n(pixels, count, RGBQUAD{});
+            drawer.DrawImage(background, CPoint(0, 0), rect.Size(), CDrawCommon::StretchMode::FILL);
+            graphics->Flush(Gdiplus::FlushIntentionSync);
+            if (graphics->GetLastStatus() != Gdiplus::Ok || !GdiFlush()) return;
+            m_background_pixels.assign(pixels, pixels + count);
+            m_cached_background = background;
+        }
+        else
+            std::copy_n(m_background_pixels.data(), count, pixels);
 
-        BLENDFUNCTION bf{};
-        bf.BlendOp = AC_SRC_OVER;
-        bf.BlendFlags = 0;
-        bf.AlphaFormat = 1;
-        bf.SourceConstantAlpha = m_alpha; // 窗口透明度最大为255，最小为0
+        DrawItemsInfo(drawer, layout, m_font);
+        graphics->Flush(Gdiplus::FlushIntentionSync);
+        if (!GdiFlush()) return;
+        // GDI text may clear alpha. Preserve holes in the original skin exactly.
+        for (size_t i = 0; i < count; ++i)
+            if (!pixels[i].rgbReserved && m_background_pixels[i].rgbReserved)
+                pixels[i].rgbReserved = static_cast<BYTE>(m_alpha);
 
+        BLENDFUNCTION bf{ AC_SRC_OVER, 0, static_cast<BYTE>(m_alpha), AC_SRC_ALPHA };
         HWND hWnd = theApp.m_pMainWnd->GetSafeHwnd();
-        //绘制背景
-        CDrawCommonEx gdiplus_drawer;
-        gdiplus_drawer.Create(CDC::FromHandle(hdcMemory));
-        Gdiplus::Image* background_image{ show_more_info ? m_background_png_l : m_background_png_s };
-        gdiplus_drawer.DrawImage(background_image, CPoint(0, 0), rect.Size(), CDrawCommon::StretchMode::FILL);
-        
-        //保存完全透明的像素点
-        std::set<DrawCommonHelper::Point> alpha_points;
-        DrawCommonHelper::GetBitmapAlphaPixel(hBitMap, alpha_points);
-
-        //绘制显示项目
-        DrawItemsInfo(gdiplus_drawer, layout, m_font);
-
-        //找出绘制显示项目前不透明，但是绘制后透明的点，并修正其alpha值
-        DrawCommonHelper::FixBitmapTextAlpha(hBitMap, m_alpha, alpha_points);
-
         SIZE sizeWindow = rect.Size();
-        POINT ptSrc = { 0,0 };
+        POINT ptSrc{};
         ::UpdateLayeredWindow(hWnd, pDC->GetSafeHdc(), nullptr, &sizeWindow, hdcMemory, &ptSrc, 0, &bf, ULW_ALPHA);
-
-        gdiplus_drawer.GetGraphics()->ReleaseHDC(hdcMemory);
-        DeleteObject(hBitMap);
-        DeleteDC(hdcMemory);
     }
     //bmp格式背景，使用gdi绘制背景和显示项目
     else
@@ -621,6 +638,7 @@ void CSkinFile::DrawItemsInfo(IDrawCommon& drawer, Layout& layout, CFont& font) 
     std::map<DisplayItem, DrawStr> map_str;
     for (const auto& display_item : AllDisplayItems)
     {
+        if (!layout.GetItem(display_item).show) continue;
         if (!m_layout_info.no_label)
             map_str[display_item].label = theApp.m_main_wnd_data.disp_str.GetConst(display_item).c_str();
         map_str[display_item].value = CommonDisplayItem(display_item).GetItemValueText(true);

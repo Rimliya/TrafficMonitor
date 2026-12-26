@@ -574,8 +574,8 @@ void CCommon::GetFiles(const wchar_t* path, vector<wstring>& files)
                 //files.push_back(wstring(path) + L"\\" + file_name);  //将文件名保存(忽略"."和"..")
                 files.push_back(L"\\" + file_name);  //将文件名保存(忽略"."和"..")
         } while (_wfindnext(hFile, &fileinfo) == 0);
+        _findclose(hFile);
     }
-    _findclose(hFile);
 }
 
 void CCommon::GetFiles(const wchar_t* path, std::function<void(const wstring&)> func)
@@ -592,8 +592,8 @@ void CCommon::GetFiles(const wchar_t* path, std::function<void(const wstring&)> 
             if (file_name != L"." && file_name != L"..")
                 func(file_name);
         } while (_wfindnext(hFile, &fileinfo) == 0);
+        _findclose(hFile);
     }
-    _findclose(hFile);
 }
 
 bool CCommon::FileExist(LPCTSTR file_name)
@@ -694,15 +694,10 @@ wstring CCommon::GetTemplateDir()
 
 wstring CCommon::GetAppDataConfigDir()
 {
-    LPITEMIDLIST ppidl;
-    TCHAR pszAppDataPath[MAX_PATH];
-    if (SHGetSpecialFolderLocation(NULL, CSIDL_APPDATA, &ppidl) == S_OK)
-    {
-        SHGetPathFromIDList(ppidl, pszAppDataPath);
-        CoTaskMemFree(ppidl);
-    }
-    wstring app_data_path{ pszAppDataPath };        //获取到C:/User/用户名/AppData/Roaming路径
-    CreateDirectory(app_data_path.c_str(), NULL);       //如果Roaming不存在，则创建它
+    wchar_t path[MAX_PATH]{};
+    if (FAILED(SHGetFolderPathW(nullptr, CSIDL_APPDATA, nullptr, SHGFP_TYPE_CURRENT, path)) || !path[0])
+        return GetModuleDir();
+    wstring app_data_path{ path };
     app_data_path += L"\\TrafficMonitor\\";
     CreateDirectory(app_data_path.c_str(), NULL);       //如果C:/User/用户名/AppData/Roaming/TrafficMonitor不存在，则创建它
 

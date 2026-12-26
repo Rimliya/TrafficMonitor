@@ -56,21 +56,26 @@ bool CPdhDiskUsage::GetDiskUsage(int diskIndex, int& usage)
     if (!m_isAvailable)
         return false;
 
-    std::vector<CounterValueItem> values;
-    if (!QueryValues(values) || values.empty())
-        return false;
-
-    if (diskIndex >= 0 && diskIndex < static_cast<int>(values.size()))
+    if (diskIndex < 0 || static_cast<size_t>(diskIndex) >= m_diskNames.size()) return false;
+    for (const auto& item : QueryArray())
     {
-        usage = CalculateUtilization(values[diskIndex].value);
-        return true;
+        if (item.szName && m_diskNames[diskIndex] == item.szName &&
+            item.FmtValue.CStatus <= PDH_CSTATUS_NEW_DATA && std::isfinite(item.FmtValue.doubleValue))
+        {
+            usage = CalculateUtilization(item.FmtValue.doubleValue);
+            return true;
+        }
     }
     return false;
-
 }
 
-int CPdhDiskUsage::FindDiskIndex(const std::wstring diskName)
+int CPdhDiskUsage::FindDiskIndex(const std::wstring& diskName)
 {
+    if (m_isAvailable && m_diskNames.empty() && GetTickCount64() >= m_retry_names)
+    {
+        m_retry_names = GetTickCount64() + 10000;
+        ExtractDiskNames();
+    }
     int disk_index = -1;
     for (int i = 0; i < static_cast<int>(m_diskNames.size()); i++)
     {

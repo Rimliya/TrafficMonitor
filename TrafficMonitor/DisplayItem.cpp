@@ -203,24 +203,13 @@ CString CommonDisplayItem::GetItemValueText(bool is_main_window) const
         case TDI_DOWN:
         case TDI_TOTAL_SPEED:
         {
-            CString str_in_speed = CCommon::DataSizeToString(theApp.m_in_speed, *cfg_data);
-            CString str_out_speed = CCommon::DataSizeToString(theApp.m_out_speed, *cfg_data);
-            CString str_total_speed = CCommon::DataSizeToString(theApp.m_in_speed + theApp.m_out_speed, *cfg_data);
+            const bool swap = is_main_window && theApp.m_main_wnd_data.swap_up_down;
+            const auto up = theApp.m_out_speed.load(), down = theApp.m_in_speed.load();
+            const auto bytes = item_type == TDI_TOTAL_SPEED ? up + down :
+                ((item_type == TDI_UP) != swap ? up : down);
+            str_value = CCommon::DataSizeToString(bytes, *cfg_data);
             if (!cfg_data->hide_unit || cfg_data->speed_unit == SpeedUnit::AUTO)
-            {
-                str_in_speed += _T("/s");
-                str_out_speed += _T("/s");
-                str_total_speed += _T("/s");
-            }
-            //交换上传和下载位置
-            if (is_main_window && theApp.m_main_wnd_data.swap_up_down)
-                std::swap(str_in_speed, str_out_speed);
-            if (item_type == TDI_UP)
-                str_value = str_out_speed;
-            else if (item_type == TDI_DOWN)
-                str_value = str_in_speed;
-            else
-                str_value = str_total_speed;
+                str_value += _T("/s");
         }
             break;
         //CPU利用率

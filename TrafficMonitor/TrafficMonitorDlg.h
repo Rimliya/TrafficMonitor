@@ -25,6 +25,8 @@
 #include "PdhHardwareQuery/GpuUsage.h"
 #include "PdhHardwareQuery/DiskUsage.h"
 #include "HistoryTrafficFile.h"
+#include "MemoryPressure.h"
+#include "InterfaceTable.h"
 
 // CTrafficMonitorDlg 对话框
 class CTrafficMonitorDlg : public CDialog
@@ -58,8 +60,11 @@ protected:
     CTaskBarDlg* m_tBarDlg{};     //任务栏窗口的指针
 
     vector<NetWorkConection> m_connections; //保存获取到的要显示到“选择网卡”菜单项中的所有网络连接
-    MIB_IFTABLE* m_pIfTable;
-    DWORD m_dwSize{};	//m_pIfTable的大小
+    InterfaceTable m_interfaces;
+    CCriticalSection m_network_lock;
+    MemoryPressure m_pressure;
+    bool m_low_memory{};
+    ULONGLONG m_retry_network{};
     int m_connection_selected{ 0 }; //要显示流量的连接的序号
     unsigned __int64 m_in_bytes{};        //当前已接收的字节数
     unsigned __int64 m_out_bytes{};   //当前已发送的字节数
@@ -131,9 +136,12 @@ protected:
 
     void DoMonitorAcquisition();    //获取一次监控信息
     static UINT MonitorThreadCallback(LPVOID dwUser);   //获取监控信息的线程函数
-    bool m_monitor_data_required{ false };          //线程中需要获取监控数据标志，当需要获取监控数据时置为true，获取到一次监控数据时置为false
-    bool m_is_thread_exit{ false }; //线程退出标志
-    CEvent m_threadExitEvent;       //用于通知主线程工作线程已退出
+    CEvent m_sampleRequested;
+    CEvent m_stopRequested{ FALSE, TRUE };
+    CEvent m_threadExitEvent;
+    bool m_workerStarted{};
+    void SampleNetwork();
+    void SampleHardware();
 public:
     void ExitMonitorThread();       //停止监控线程
 

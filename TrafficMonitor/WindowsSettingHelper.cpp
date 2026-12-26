@@ -31,12 +31,12 @@ void CWindowsSettingHelper::CheckWindows10LightTheme()
     }
 }
 
-bool CWindowsSettingHelper::IsDotNetFramework4Point5Installed()
+bool CWindowsSettingHelper::HasSensorRuntime()
 {
     DWORD netFramewordRelease{};
     if (!GetDWORDRegKeyData(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\NET Framework Setup\\NDP\\v4\\Full", L"Release", netFramewordRelease))
         return false;
-    return netFramewordRelease >= 379893;
+    return netFramewordRelease >= 461808;
 }
 
 bool CWindowsSettingHelper::IsTaskbarShowingInAllDisplays()

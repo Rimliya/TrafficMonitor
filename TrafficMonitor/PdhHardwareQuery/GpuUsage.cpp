@@ -1,5 +1,7 @@
 ﻿#include "stdafx.h"
 #include "GpuUsage.h"
+#include <cmath>
+#include <string_view>
 
 ///////////////////////////////////////////////////////////////////////////////////////////
 // CPdhGPUUsage 实现
@@ -15,37 +17,24 @@ CPdhGPUUsage::~CPdhGPUUsage()
 
 bool CPdhGPUUsage::GetGpuUsage(int& usage)
 {
-    if (isInitialized)
+    // Accumulate directly from PDH. A view is valid until the next query.
+    std::map<std::wstring_view, double> totals;
+    double peak = -1;
+    for (const auto& item : QueryArray())
     {
-        std::vector<CounterValueItem> valueItems;
-        if (QueryValues(valueItems))
-        {
-            if (!valueItems.empty())
-            {
-                //获取所有类型的利用率
-                std::map<std::wstring, double> gpu_usage_map;
-                for (const auto& item : valueItems)
-                {
-                    std::wstring item_name = item.name;
-                    size_t index = item.name.rfind(L'_');
-                    if (index != std::wstring::npos)
-                        item_name = item.name.substr(index + 1);
-                    gpu_usage_map[item_name] += item.value;
-                }
-                //查找所有类型中最大的值作为总利用率（同Windows任务管理器的处理）
-                double max_value = 0;
-                for (const auto& item : gpu_usage_map)
-                {
-                    if (item.second > max_value)
-                        max_value = item.second;
-                }
-
-                usage = static_cast<int>(max_value + 0.5);  // 四舍五入
-                usage = min(max(usage, 0), 100);        // 限制在0-100范围
-                return true;
-            }
-        }
+        const auto& value = item.FmtValue;
+        if (!item.szName || value.CStatus > PDH_CSTATUS_NEW_DATA ||
+            !std::isfinite(value.doubleValue) || value.doubleValue < 0) continue;
+        if (peak < 0) peak = 0;
+        if (value.doubleValue == 0) continue;
+        std::wstring_view name(item.szName);
+        auto index = name.rfind(L'_');
+        if (index != std::wstring_view::npos) name.remove_prefix(index + 1);
+        double& sum = totals[name];
+        sum += value.doubleValue;
+        peak = (std::max)(peak, sum);
     }
-
-    return false;
+    if (peak < 0) return false;
+    usage = static_cast<int>((std::min)(peak, 100.0) + 0.5);
+    return true;
 }

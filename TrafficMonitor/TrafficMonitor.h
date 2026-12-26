@@ -14,7 +14,8 @@
 #include "SimpleXML.h"
 #include "TaskbarDefaultStyle.h"
 #include <map>
-#include "OpenHardwareMonitor/OpenHardwareMonitorApi.h"
+#include <atomic>
+#include "SensorMonitor.h"
 #include "PluginManager.h"
 #include "Nullable.hpp"
 #include "TaskBarDlgDrawCommon.h"
@@ -45,22 +46,24 @@ public:
     wstring m_config_dir;
 
     //以下数据定义为App类中的公共成员，以便于在主对话框和任务栏窗口中都能访问
-    unsigned __int64 m_in_speed{};      //下载速度
-    unsigned __int64 m_out_speed{};     //上传速度
-    int m_cpu_usage{ -1 };      //CPU利用率
-    int m_memory_usage{ -1 };   //内存利用率
-    int m_used_memory{};    //可用物理内存（单位为KB）
-    int m_total_memory{};   //物理内存总量（单位为KB）
-    float m_cpu_temperature{ -1 };  //CPU温度
-    float m_cpu_freq{ -1 };  //CPU 频率
-    float m_gpu_temperature{ -1 };  //显卡温度
-    float m_hdd_temperature{ -1 };  //硬盘温度
-    float m_main_board_temperature{ -1 };    //主板温度
-    int m_gpu_usage{ -1 };      //显卡利用率
-    int m_hdd_usage{ -1 };      //硬盘利用率
+    // Updated on the acquisition thread, also read by the UI and plugin API.
+    // In particular, 64-bit transfers can tear on 32-bit systems.
+    std::atomic<unsigned __int64> m_in_speed{};      //下载速度
+    std::atomic<unsigned __int64> m_out_speed{};     //上传速度
+    std::atomic<int> m_cpu_usage{ -1 };      //CPU利用率
+    std::atomic<int> m_memory_usage{ -1 };   //内存利用率
+    std::atomic<unsigned __int64> m_used_memory{};    //已用物理内存（单位为KB）
+    std::atomic<unsigned __int64> m_total_memory{};   //物理内存总量（单位为KB）
+    std::atomic<float> m_cpu_temperature{ -1 };  //CPU温度
+    std::atomic<float> m_cpu_freq{ -1 };  //CPU 频率
+    std::atomic<float> m_gpu_temperature{ -1 };  //显卡温度
+    std::atomic<float> m_hdd_temperature{ -1 };  //硬盘温度
+    std::atomic<float> m_main_board_temperature{ -1 };    //主板温度
+    std::atomic<int> m_gpu_usage{ -1 };      //显卡利用率
+    std::atomic<int> m_hdd_usage{ -1 };      //硬盘利用率
 
-    unsigned __int64 m_today_up_traffic{};  //今天已使用的上传流量
-    unsigned __int64 m_today_down_traffic{};    //今天已使用的下载流量
+    std::atomic<unsigned __int64> m_today_up_traffic{};  //今天已使用的上传流量
+    std::atomic<unsigned __int64> m_today_down_traffic{};    //今天已使用的下载流量
 
     bool m_cannot_save_config_warning{ true };  //指示是否会在无法保存设置时弹出提示框
     bool m_cannot_save_global_config_warning{ true };   //指示是否会在无法保存设置时弹出提示框
@@ -99,12 +102,9 @@ public:
     CMenu m_taskbar_menu_plugin_sub_menu;
 
 #ifndef WITHOUT_TEMPERATURE
-    //OpenHardwareMonitor 接口的指针
-    std::shared_ptr<OpenHardwareMonitorApi::IOpenHardwareMonitor> m_pMonitor{};
-#endif // !WITHOUT_TEMPERATURE
-
-    CCriticalSection m_minitor_lib_critical;        //用于访问OpenHardwareMonitor进行线程同步的临界区对象
-    //CCriticalSection m_lftable_critical;            //用于访问LfTable2进行线程同步的临界区对象
+    SensorMonitor m_sensors;
+#endif
+    CCriticalSection m_monitor_lock;
     CLazyConstructable<class CTaskBarDlgDrawCommonSupport> m_d2d_taskbar_draw_common_support{}; // 当使用D2D渲染时自动初始化的全局依赖
 
 public:
@@ -128,7 +128,6 @@ public:
     void CheckUpdateInThread(bool message); //在后台线程中检查更新
     //启动时检查更新线程函数
     static UINT CheckUpdateThreadFunc(LPVOID lpParam);
-    static UINT InitOpenHardwareMonitorLibThreadFunc(LPVOID lpParam);
 
     bool SetAutoRun(bool auto_run, bool task_scheduler);
     bool GetAutoRun(wstring* auto_run_path, bool task_scheduler);        //判断是否开机自动进行，如果是，将开机自动运行的路径写入auto_run_path
@@ -149,8 +148,6 @@ public:
 
     bool IsCheckingForUpdate() const { return m_checking_update; }      //是否正在检查更新
 
-    void InitOpenHardwareLibInThread();     //开启一个后台线程初始化OpenHardwareMonitor
-    void UpdateOpenHardwareMonitorEnableState();    //更新硬件监控的启用/禁用状态
 
     //void UpdateTaskbarWndMenu();      //更新任务栏窗口右键菜单
     bool IsForceShowNotifyIcon();       //是否需要强制显示通知区图标
